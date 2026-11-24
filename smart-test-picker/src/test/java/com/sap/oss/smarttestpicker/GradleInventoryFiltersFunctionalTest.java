@@ -286,6 +286,54 @@ class GradleInventoryFiltersFunctionalTest {
         return root;
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "SkipDisabledClassTest", "SkipAbortedClassTest", "SkipRepeatedTest", "SkipFactoryTest"})
+    void skippedContainersAccountForEveryInventoriedIdentity(String scenario) throws Exception {
+        Path root = fixture("filter { includeTestsMatching 'a." + scenario
+                + "'; includeTestsMatching 'a.HealthyTest' }", false, false);
+        Path resources = Path.of(System.getProperty("stp.test.source.root"),
+                "smart-test-picker-maven/src/test/resources/skip-boundaries");
+        for (String type : List.of(scenario, "HealthyTest")) {
+            write(root, "src/test/java/a/" + type + ".java", Files.readString(resources.resolve(type + ".java")));
+        }
+        write(root, "src/main/java/a/AValue.java",
+                "package a; public final class AValue { public int value() { return 1; } }");
+        String collector = System.getProperty("stp.skip.probe.collector", "ASM");
+        Files.writeString(root.resolve("build.gradle"), """
+
+                apply plugin: 'jacoco'
+                jacoco { toolVersion = '0.8.13' }
+                dependencies { stpJacocoCollector files('%s') }
+                smartTestPicker { coverageCollector = '%s' }
+                """.formatted(System.getProperty("stp.test.core.jar").replace('\\', '/'), collector),
+                java.nio.file.StandardOpenOption.APPEND);
+        git(root, "add", ".");
+        git(root, "commit", "-qm", "Skip boundary fixture");
+        write(root, "revision.txt", git(root, "rev-parse", "HEAD").trim());
+        run(root, "8.14", false, List.of(INVENTORY));
+        var assigned = inventory(root);
+        var healthy = ExecutableTestIdentity.parse("gradle::test::a.HealthyTest#healthy");
+        var skipped = assigned.stream().filter(test -> !test.equals(healthy)).collect(Collectors.toSet());
+        System.out.println("SKIP INVENTORY " + scenario + ": " + assigned);
+        assertTrue(assigned.contains(healthy));
+        assertEquals(1, skipped.size(), "Discovery must retain the skipped method or template");
+        assignment(root, assigned.stream().map(Object::toString).collect(Collectors.toSet()));
+        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        Path output = root.resolve("build/stp/executable-fragment.json");
+        System.out.println("SKIP FRAGMENT " + scenario + " collector=" + collector + ": " + Files.readString(output));
+        var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
+        org.junit.jupiter.api.Assertions.assertAll(
+                () -> assertEquals(Set.of(healthy), decoded.tests().keySet()),
+                () -> assertEquals(skipped, decoded.unmapped().stream().map(test -> test.test()).collect(Collectors.toSet())),
+                () -> assertTrue(decoded.unmapped().stream().allMatch(test ->
+                        test.reason() == com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.SKIPPED),
+                        decoded.unmapped().toString()),
+                () -> assertFalse(Files.readString(root.resolve("build/stp/"
+                        + (collector.equals("ASM") ? "coverage" : "jacoco") + "/_test/local/fragment.json"))
+                        .contains("assignmentAbsorption"), "Skipped identities must never be absorbed"));
+    }
+
     private BuildResult run(Path root, String version, boolean failure, List<String> arguments) {
         List<String> args = new ArrayList<>(arguments); args.addAll(List.of("--stacktrace", "--max-workers=2"));
         GradleRunner runner = GradleRunner.create().withProjectDir(root.toFile()).withPluginClasspath()
