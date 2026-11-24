@@ -123,7 +123,11 @@ class GenerateCoverageFragmentMojoTest
 		assertEquals("maven:module-a::example.DisabledTests#disabled(java.lang.String)",
 				evidence.getAsJsonArray("NON_EXECUTED").get(0).getAsString());
 		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(temp.resolve("fragment-v3.json")));
-		assertTrue(fragment.tests().isEmpty()); assertTrue(fragment.unmapped().isEmpty(), "JaCoCo skipped identities live only in positive non-execution evidence");
+		assertTrue(fragment.tests().isEmpty()); assertEquals(java.util.List.of(
+				new com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest(
+						ExecutableTestIdentity.parse("maven:module-a::example.DisabledTests#disabled(java.lang.String)"),
+						UnmappedReason.SKIPPED)), fragment.unmapped(),
+				"JaCoCo schema-v3 skipped identities appear in the fragment as well as non-execution evidence");
 	}
 
 	@Test
