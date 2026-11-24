@@ -25,6 +25,7 @@ public final class StpRuntimeTestExecutionListener implements TestExecutionListe
 	private final RuntimeContextService runtime;
 	private final Map<String, TestIdentity> started = new ConcurrentHashMap<>();
 	private final Set<String> finished = ConcurrentHashMap.newKeySet();
+	private final Set<MethodSource> observedMethods = ConcurrentHashMap.newKeySet();
 	private final Map<String, MethodSource> methodSources = new ConcurrentHashMap<>();
 	private final Map<String, String> containers = new ConcurrentHashMap<>();
 	private volatile TestPlan testPlan;
@@ -60,6 +61,7 @@ public final class StpRuntimeTestExecutionListener implements TestExecutionListe
 		if (started.putIfAbsent(uniqueId, identity) != null) return;
 		try {
 			runtime.beginTest(identity);
+			methodSource(identifier).ifPresent(observedMethods::add);
 		} catch (RuntimeException failure) {
 			started.remove(uniqueId);
 			throw failure;
@@ -86,22 +88,30 @@ public final class StpRuntimeTestExecutionListener implements TestExecutionListe
 	@Override
 	public void executionSkipped(TestIdentifier identifier, String reason) {
 		if (runtime == null) return;
-		// Disabled method templates have no generated invocation children to report as skipped.
+		// Method templates are inventoried even when no invocation children were generated.
 		var skipped = identifier.isTest() || identifier.getSource().filter(MethodSource.class::isInstance).isPresent()
 				? java.util.List.of(identifier)
 				: testPlan == null ? java.util.List.<TestIdentifier>of()
-				: testPlan.getDescendants(identifier).stream().filter(TestIdentifier::isTest).toList();
+				: testPlan.getDescendants(identifier).stream().filter(StpRuntimeTestExecutionListener::hasTestIdentity).toList();
 		recordNonExecuted(skipped, reason);
 	}
 
 	private void recordNonExecutedDescendants(TestIdentifier identifier, String reason) {
 		if (testPlan == null) return;
-		recordNonExecuted(testPlan.getDescendants(identifier).stream().filter(TestIdentifier::isTest).toList(), reason);
+		recordNonExecuted(testPlan.getDescendants(identifier).stream()
+				.filter(StpRuntimeTestExecutionListener::hasTestIdentity).toList(), reason);
+	}
+
+	private static boolean hasTestIdentity(TestIdentifier identifier) {
+		return identifier.isTest() || identifier.getSource().filter(MethodSource.class::isInstance).isPresent();
 	}
 
 	private void recordNonExecuted(java.util.List<TestIdentifier> skipped, String reason) {
 		for (TestIdentifier leaf : skipped) {
 			String uniqueId = leaf.getUniqueId();
+			if (started.containsKey(uniqueId)) continue;
+			// A later container abort must not add a synthetic outcome to an already observed method.
+			if (!leaf.isTest() && methodSource(leaf).filter(observedMethods::contains).isPresent()) continue;
 			if (!finished.add(uniqueId)) continue;
 			TestIdentity identity = identity(leaf);
 			runtime.beginTest(identity);
@@ -110,14 +120,17 @@ public final class StpRuntimeTestExecutionListener implements TestExecutionListe
 	}
 
 	private TestIdentity identity(TestIdentifier identifier) {
-		Optional<MethodSource> source = identifier.getSource()
-				.filter(MethodSource.class::isInstance).map(MethodSource.class::cast);
-		if (source.isEmpty()) source = nearestMethodSource(identifier.getUniqueId());
+		Optional<MethodSource> source = methodSource(identifier);
 		return new TestIdentity(identifier.getUniqueId(), identifier.getDisplayName(),
 				source.map(MethodSource::getClassName).orElse(null),
 				source.map(MethodSource::getMethodName).orElse(null),
 				source.map(MethodSource::getMethodParameterTypes).orElse(null), engineId(identifier.getUniqueId()),
 				runtime.runId(), runtime.jvmId());
+	}
+
+	private Optional<MethodSource> methodSource(TestIdentifier identifier) {
+		return identifier.getSource().filter(MethodSource.class::isInstance).map(MethodSource.class::cast)
+				.or(() -> nearestMethodSource(identifier.getUniqueId()));
 	}
 
 	private Optional<MethodSource> nearestMethodSource(String uniqueId) {
