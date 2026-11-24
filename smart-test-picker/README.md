@@ -212,8 +212,13 @@ Known ASM limitation: Vintage tests reported with only a `ClassSource`, without 
 cannot be attributed to a logical method. In schema-v3 mapping they remain unmapped as
 `COLLECTION_FAILED` after assignment absorption, with an `unsupported-identity` diagnostic, even
 when the test passed. Maven ASM has the same limitation. These identities remain mandatory in
-selection while present at head. Disabled parameterized method templates with a `MethodSource`
-and no generated invocations are positively recorded as `SKIPPED`, not absorbed.
+selection while present at head.
+
+On both schema-v3 collectors, disabled methods and unstarted tests under disabled or
+assumption-aborted containers are positively recorded as `SKIPPED`, not absorbed. This includes
+parameterized, repeated and factory MethodSource templates without generated children, including
+those in nested classes. Tests that already ran retain their outcomes and coverage if a container
+later aborts, for example in `@AfterAll`. Existing finalization guards still apply.
 
 The [capability verification](https://github.com/SAP/smart-test-picker/blob/2cf74c0466049cbf80fe1bf38ed794e113f9fbef/verification/stp-capabilities-01/REPORT.md) distinguishes
 these output properties from attribution soundness and records probes for all four backends.

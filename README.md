@@ -199,7 +199,10 @@ and `ERROR` instead of treating every response as a filtered test list.
 
 Inventory follows the effective provider/Test task selection. An assignment may only narrow it.
 Because provider method filters cannot distinguish parameter types, partial overload assignments
-are rejected before tests. Disabled observations count as positive non-execution; absence alone does not.
+are rejected before tests. Disabled observations and unstarted tests under skipped or
+assumption-aborted containers count as positive non-execution, including method templates without
+invocations. Both collectors record them as `SKIPPED` in schema-v3 fragments without replacing the
+outcomes of tests that already ran. Absence alone is not positive non-execution.
 
 Both ASM finalizers absorb missing assigned identities in an otherwise valid completed fragment as
 `COLLECTION_FAILED`, with an audit and warning. Those identities remain mandatory while present at
