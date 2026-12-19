@@ -123,7 +123,54 @@ class GenerateCoverageFragmentMojoTest
 		assertEquals("maven:module-a::example.DisabledTests#disabled(java.lang.String)",
 				evidence.getAsJsonArray("NON_EXECUTED").get(0).getAsString());
 		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(temp.resolve("fragment-v3.json")));
-		assertTrue(fragment.tests().isEmpty()); assertTrue(fragment.unmapped().isEmpty(), "JaCoCo skipped identities live only in positive non-execution evidence");
+		assertTrue(fragment.tests().isEmpty()); assertEquals(java.util.List.of(
+				new com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest(
+						ExecutableTestIdentity.parse("maven:module-a::example.DisabledTests#disabled(java.lang.String)"),
+						UnmappedReason.SKIPPED)), fragment.unmapped(),
+				"JaCoCo schema-v3 skipped identities appear in the fragment as well as non-execution evidence");
+	}
+
+	@Test
+	void schemaV3SkippedSidecarsRespectAssignmentAndObservedOutcomes(@TempDir Path temp) throws Exception
+	{
+		Path exec = Files.createDirectories(temp.resolve("jacoco"));
+		Path reports = Files.createDirectories(temp.resolve("reports"));
+		var target = ExecutionTarget.parse("maven:module-a");
+		var assigned = new java.util.TreeSet<ExecutableTestIdentity>();
+		for (String method : java.util.List.of("passed", "failed", "skipped"))
+			assigned.add(new ExecutableTestIdentity(target, new TestIdentity("example.Parameters", method, "int")));
+		Path assignment = temp.resolve("assignment.json");
+		Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+				ExecutableShardAssignment.CURRENT_VERSION, new CoverageMapRevision("rev-1"), new ShardId("shard-1"), assigned)));
+		for (String method : java.util.List.of("passed", "failed", "skipped", "unassigned"))
+			writeIdentity(exec.resolve("session_" + method + ".non-executed"), "example.Parameters", method, "int", "SKIPPED");
+		// Distinct session names must still reconcile by the full logical identity.
+		writeIdentity(exec.resolve("session_observed_pass.identity"), "example.Parameters", "passed", "int", "PASS");
+		Files.write(exec.resolve("session_observed_pass.exec"), new byte[] {1});
+		Files.writeString(reports.resolve("session_observed_pass.status"), "EMPTY\n");
+		writeIdentity(exec.resolve("session_observed_fail.identity"), "example.Parameters", "failed", "int", "FAIL");
+		Path output = temp.resolve("fragment-v3.json");
+		var mojo = mojo(exec, reports, output);
+		set(mojo, "coverageCollector", "JACOCO");
+		set(mojo, "schemaVersion", 3);
+		set(mojo, "executionTarget", target.toString());
+		set(mojo, "assignmentFile", assignment.toFile());
+		mojo.execute();
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
+		var passed = ExecutableTestIdentity.parse("maven:module-a::example.Parameters#passed(int)");
+		var failed = ExecutableTestIdentity.parse("maven:module-a::example.Parameters#failed(int)");
+		var skipped = ExecutableTestIdentity.parse("maven:module-a::example.Parameters#skipped(int)");
+		var unassigned = ExecutableTestIdentity.parse("maven:module-a::example.Parameters#unassigned(int)");
+		assertTrue(fragment.collectionCompleted());
+		assertEquals(Set.of(passed), fragment.tests().keySet());
+		assertEquals(com.sap.oss.smarttestpicker.coverage.model.TestOutcome.PASS, fragment.tests().get(passed).outcome());
+		assertEquals(java.util.Map.of(failed, UnmappedReason.FAILED, skipped, UnmappedReason.SKIPPED),
+				fragment.unmapped().stream().collect(java.util.stream.Collectors.toMap(entry -> entry.test(), entry -> entry.reason())));
+		assertEquals(Set.of(passed, failed), MavenMappingEvidence.coverageOwners(fragment));
+		var evidence = MavenMappingEvidence.read(temp.resolve("execution-evidence-v1.json"));
+		assertEquals(Set.of(passed, failed), evidence.executed());
+		// Evidence retains the raw observations; adding SKIPPED entries must not alter it.
+		assertEquals(Set.of(skipped, unassigned), evidence.nonExecuted());
 	}
 
 	@Test

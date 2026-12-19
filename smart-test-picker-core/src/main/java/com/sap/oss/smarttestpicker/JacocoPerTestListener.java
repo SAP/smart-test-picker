@@ -47,6 +47,7 @@ public class JacocoPerTestListener implements TestExecutionListener
 	private final ThreadLocal<DeclaredTestIdentity> currentTestIdentity = new ThreadLocal<>();
 	private final ThreadLocal<Long> startTime = new ThreadLocal<>();
 	private final ThreadLocal<String> setupContainer = new ThreadLocal<>();
+	private final java.util.Set<DeclaredTestIdentity> observedTests = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private volatile TestPlan testPlan;
 	private JacocoExecutionDataSource executionData;
 	private final boolean enabled;
@@ -90,6 +91,7 @@ public class JacocoPerTestListener implements TestExecutionListener
 		}
 
 		DeclaredTestIdentity identity = extractTestIdentity(id);
+		if (identity != null) observedTests.add(identity);
 		String sessionId = identity != null
 				? buildSessionId(identity.simpleClassName(), identity.methodName(), identity.className(), identity.methodParameterTypes())
 				: id.getDisplayName();
@@ -176,12 +178,16 @@ public class JacocoPerTestListener implements TestExecutionListener
 			skipped = List.of(id);
 		else
 			skipped = testPlan == null ? List.of()
-					: testPlan.getDescendants(id).stream().filter(TestIdentifier::isTest).toList();
+					: testPlan.getDescendants(id).stream().filter(descendant -> descendant.isTest()
+							|| descendant.getSource().filter(MethodSource.class::isInstance).isPresent()).toList();
 		for (TestIdentifier skippedId : skipped)
 		try
 		{
 			DeclaredTestIdentity identity = extractTestIdentity(skippedId);
 			if (identity == null) continue;
+			// Container propagation must not reclassify methods whose invocations already ran.
+			// A directly aborted test still records its own non-execution observation.
+			if (!id.isTest() && observedTests.contains(identity)) continue;
 			String sessionId = buildSessionId(identity.simpleClassName(), identity.methodName(),
 					identity.className(), identity.methodParameterTypes());
 			Path file = Path.of(resolveExecDir()).resolve("session_" + SessionFileNames.sanitize(sessionId) + ".non-executed");

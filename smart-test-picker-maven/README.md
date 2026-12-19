@@ -179,8 +179,16 @@ Known ASM limitation: a Vintage runner can report a test with only a `ClassSourc
 `MethodSource` identifying its Java method. Such a test may execute successfully but remains
 unmapped as `COLLECTION_FAILED` after assignment absorption, with an `unsupported-identity`
 diagnostic. The same limitation applies to Gradle ASM. Assigned identities still present at head
-remain mandatory in selection. Disabled parameterized method templates with a `MethodSource`,
-even without generated invocations, are instead positively recorded as `SKIPPED`.
+remain mandatory in selection.
+
+On both ASM and JaCoCo schema-v3 paths, disabled methods and unstarted tests under disabled or
+assumption-aborted containers are positively recorded as `SKIPPED`, including parameterized,
+repeated and factory MethodSource templates without generated children and tests in nested classes.
+They belong to `NON_EXECUTED`, not `EXECUTED` or coverage owners, and are not absorbed.
+A later container abort does not reclassify tests that already ran. For JaCoCo, any execution
+identity sidecar wins over non-execution markers: PASS stays mapped and FAIL stays `FAILED`.
+Only assigned non-executed identities are added to schema-v3 fragments; schema-v1/v2 output
+and Maven evidence classification are unchanged. Existing finalization guards still apply.
 
 ## Coordinates
 

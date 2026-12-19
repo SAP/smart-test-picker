@@ -139,7 +139,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		catch (IOException failure) { throw new MojoExecutionException("Failed to invalidate previous execution evidence", failure); }
 		if (schemaVersion == CoverageMapContract.SCHEMA_V3) reconcileSkippedReports(target);
 
-		CoverageFragment fragment = collect();
+		CoverageFragment fragment = collect(target);
 		var validation = CoverageMapValidator.validate(fragment);
 		if (!validation.isValid()) throw new MojoExecutionException("Invalid coverage fragment: " + validation.errors().get(0));
 		byte[] bytes;
@@ -364,11 +364,12 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		return new TestIdentity(required(values,"className"),required(values,"methodName"),values.getOrDefault("methodParameterTypes",""));
 	}
 
-	private CoverageFragment collect() throws MojoExecutionException
+	private CoverageFragment collect(ExecutionTarget target) throws MojoExecutionException
 	{
 		Map<TestIdentity, TestCoverage> tests = new HashMap<>();
 		Map<TestIdentity, UnmappedTest> unmapped = new HashMap<>();
 		Set<TestIdentity> seen = new HashSet<>();
+		Set<TestIdentity> observed = new HashSet<>();
 		boolean completed = execDir.isDirectory() && reportsDir.isDirectory();
 		File[] identities = execDir.listFiles((dir, name) -> name.startsWith("session_") && name.endsWith(".identity"));
 		File[] execFiles = execDir.listFiles((dir, name) -> name.startsWith("session_")
@@ -390,6 +391,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 				Map<String, String> values = readIdentity(identityFile);
 				identity = new TestIdentity(required(values, "className"), required(values, "methodName"),
 						values.getOrDefault("methodParameterTypes", ""));
+				observed.add(identity);
 				outcome = TestOutcome.valueOf(required(values, "outcome"));
 			}
 			catch (Exception malformed)
@@ -457,6 +459,8 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		for (File exec : execFiles)
 			if (!identityBases.contains(stripSuffix(exec.getName(), ".exec"))) completed = false;
 		File[] nonExecuted = execDir.listFiles((dir, name) -> name.startsWith("session_") && name.endsWith(".non-executed"));
+		if (schemaVersion == CoverageMapContract.SCHEMA_V3 && nonExecuted != null)
+			addSkippedAssignedIdentities(target, nonExecuted, observed, unmapped);
 		if (identities.length == 0 && execFiles.length == 0 && (nonExecuted == null || nonExecuted.length == 0)) completed = false;
 		File[] setup = execDir.listFiles((dir, name) -> name.startsWith("session_setup_") && name.endsWith(".setup"));
 		if (setup != null) for (File setupFile : setup)
@@ -484,6 +488,30 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 
 		return new CoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision),
 				new ShardId(shardId), tests, new ArrayList<>(unmapped.values()), setupScopes, completed);
+	}
+
+	private void addSkippedAssignedIdentities(ExecutionTarget target, File[] nonExecuted,
+			Set<TestIdentity> observed, Map<TestIdentity, UnmappedTest> unmapped) throws MojoExecutionException
+	{
+		if (assignmentFile == null || !assignmentFile.isFile()) return;
+		try
+		{
+			var assignment = new ExecutableShardAssignmentCodec().deserialize(Files.readAllBytes(assignmentFile.toPath()));
+			Set<TestIdentity> assigned = new HashSet<>();
+			assignment.tests().stream().filter(test -> test.target().equals(target))
+					.forEach(test -> assigned.add(test.test()));
+			for (File file : nonExecuted)
+			{
+				TestIdentity identity = readTestIdentity(file);
+				// Any execution observation wins, just as it does in EXECUTED/NON_EXECUTED evidence.
+				if (assigned.contains(identity) && !observed.contains(identity))
+					unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.SKIPPED));
+			}
+		}
+		catch (Exception failure)
+		{
+			throw new MojoExecutionException("Failed to account for assigned non-executed tests", failure);
+		}
 	}
 
 	private static Map<String, String> readIdentity(File file) throws IOException

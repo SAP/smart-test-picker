@@ -19,8 +19,10 @@ All notable changes to this project will be documented in this file.
   `smartTestPicker.coverageCollector=JACOCO` to keep the previous collector.
 - The Maven default now enforces the ASM fork guard: unsupported configurations such as
   `forkCount=2` fail instead of using the JaCoCo path.
-- ClassSource-only Vintage tests remain unmapped under ASM on Maven and Gradle and are always
-  selected while present at head.
+- ClassSource-only Vintage tests, which JaCoCo maps, become unmapped under the Maven ASM default
+  and are always selected while present at head. Gradle ASM has the same limitation.
+- Maven JaCoCo schema-v3 fragments now include positively non-executed assigned tests as unmapped
+  `SKIPPED`, matching the other collector/tool combinations. Schema-v1/v2 output is unchanged.
 - Maven derives the ASM scope after reactor compilation, allowing mapping from a cold checkout.
 - Maven and Gradle schema-v3 inventories follow effective provider/Test task selection. Assignments
   may only narrow it; partial overload assignments are rejected before test execution.
@@ -38,8 +40,12 @@ All notable changes to this project will be documented in this file.
 - BREAKING: Java package root migrated from `io.github.ljubisap.smarttestpicker` to `com.sap.oss.smarttestpicker`. Consumers extending public APIs must update their imports.
 
 ### Fixed
-- A method-level disabled parameterized test template is recorded as `SKIPPED` on the Maven
-  and Gradle ASM paths through the shared JUnit adapter.
+- The shared JUnit adapter records unstarted method templates under disabled or aborted containers
+  as `SKIPPED` on Maven and Gradle ASM, as well as directly disabled parameterized methods.
+- JaCoCo accounts for unstarted tests and method templates under skipped or aborted containers on
+  both tools; a later container abort preserves already observed outcomes and coverage.
+- Maven JaCoCo schema-v3 skipped entries agree with non-execution evidence: any execution sidecar
+  takes precedence, preserving mapped PASS and unmapped FAILED outcomes.
 - Maven version detection uses injected RuntimeInformation rather than the maven-core manifest.
 - Invocation-owned Maven JaCoCo agent directories are cleaned when the session finishes, without
   changing the project's execution-data file.

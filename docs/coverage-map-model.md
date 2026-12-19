@@ -39,6 +39,11 @@ Paired-directory CLI joining has a separate `ASSIGNED_NOT_REPORTED` reason for i
 
 Unmapped tests still present at head are mandatory in selection until a later map covers them.
 `SKIPPED` observations provide positive non-execution evidence; an absent observation cannot do so.
+Both collectors propagate skipped or assumption-aborted containers to unstarted inventoried tests,
+including method templates without invocation children. Already observed tests retain their outcomes.
+All Maven/Gradle schema-v3 collector paths include these skipped identities in fragments; Maven keeps
+them in `NON_EXECUTED`, outside executed coverage owners. Maven JaCoCo execution sidecars take
+precedence over non-execution markers. Legacy schema-v1/v2 representation is unchanged.
 
 ## Completeness and publication
 

@@ -39,6 +39,153 @@ import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.google.gson.JsonParser;
 
 class ReactorHeadTestInventoryMojoIntegrationTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"SkipDisabledClassTest", "SkipAbortedClassTest", "SkipRepeatedTest", "SkipFactoryTest"})
+    void jacocoSkippedContainersAccountForEveryInventoriedIdentity(String scenario, @TempDir Path temp) throws Exception {
+        String previous = System.getProperty("stp.skip.probe.collector");
+        try {
+            System.setProperty("stp.skip.probe.collector", "JACOCO");
+            skippedContainersAccountForEveryInventoriedIdentity(scenario, temp);
+        } finally {
+            if (previous == null) System.clearProperty("stp.skip.probe.collector");
+            else System.setProperty("stp.skip.probe.collector", previous);
+        }
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> containerScenarios() {
+        return java.util.stream.Stream.of("ASM", "JACOCO").flatMap(collector -> java.util.stream.Stream.of(
+                "SkipNestedTest", "SkipAfterAllTest", "SkipDisabledShapesTest", "SkipAbortedMixedTest")
+                .map(scenario -> org.junit.jupiter.params.provider.Arguments.of(collector, scenario)));
+    }
+
+    private static Set<String> expectedContainerMethods(String scenario) {
+        return switch (scenario) {
+            case "SkipNestedTest" -> Set.of("a.SkipNestedTest$DisabledGroup#ordinary",
+                    "a.SkipNestedTest$DisabledGroup#parameterized(java.lang.String)");
+            case "SkipDisabledShapesTest" -> Set.of("a.SkipDisabledShapesTest#repeated",
+                    "a.SkipDisabledShapesTest#factory");
+            default -> Set.of("a." + scenario + "#ordinary",
+                    "a." + scenario + "#parameterized(java.lang.String)");
+        };
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @org.junit.jupiter.params.provider.MethodSource("containerScenarios")
+    void containerPropagationPreservesStartedTests(String collector, String scenario, @TempDir Path temp) throws Exception {
+        Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor"));
+        for (String type : List.of(scenario, "HealthyTest")) {
+            try (var source = getClass().getResourceAsStream("/skip-boundaries/" + type + ".java")) {
+                assertNotNull(source);
+                Files.copy(source, fixture.resolve("module-a/src/test/java/a/" + type + ".java"));
+            }
+        }
+        String revision = initializeGit(fixture);
+        Result discovery = maven(fixture, "process-test-classes", PLUGIN + "generate-reactor-head-test-inventory",
+                "-DsmartTestPicker.schemaVersion=3", "-DsmartTestPicker.prHeadRevision=" + revision,
+                "-DsmartTestPicker.testFilter=a." + scenario + "*,a.HealthyTest");
+        assertEquals(0, discovery.exitCode(), discovery.output());
+        var assigned = new ExecutableHeadTestInventoryCodec().read(
+                fixture.resolve(".stp/head-test-inventory.json").toFile()).runnableTests();
+        var healthy = ExecutableTestIdentity.parse("maven:module-a::a.HealthyTest#healthy");
+        var expected = new java.util.TreeSet<ExecutableTestIdentity>();
+        expected.add(healthy);
+        expectedContainerMethods(scenario).forEach(method -> expected.add(
+                ExecutableTestIdentity.parse("maven:module-a::" + method)));
+        System.out.println("CONTAINER INVENTORY " + collector + " " + scenario + ": " + assigned);
+        assertEquals(expected, assigned);
+        Set<ExecutableTestIdentity> mapped = scenario.equals("SkipAfterAllTest") ? expected : Set.of(healthy);
+        var skipped = new java.util.TreeSet<>(expected);
+        skipped.removeAll(mapped);
+        Path assignment = fixture.resolve("assignment.json");
+        Files.writeString(assignment, executableAssignmentAtRevision(revision,
+                assigned.stream().map(Object::toString).toArray(String[]::new)));
+        Path fragment = fixture.resolve("target/skip-fragment.json");
+        Path evidence = fixture.resolve("target/skip-evidence.json");
+        Result mapping = maven(fixture, PLUGIN + "prepare-reactor-executable-mapping", "verify",
+                PLUGIN + "aggregate-reactor-coverage-fragment", "-DsmartTestPicker.schemaVersion=3",
+                "-DsmartTestPicker.revision=" + revision, "-DsmartTestPicker.testsFile=" + assignment,
+                "-DsmartTestPicker.fragmentOutput=" + fragment, "-DsmartTestPicker.evidenceOutput=" + evidence,
+                "-DsmartTestPicker.coverageCollector=" + collector);
+        System.out.println("CONTAINER MAPPING " + collector + " " + scenario + " exit=" + mapping.exitCode());
+        if (Files.exists(fragment)) System.out.println("CONTAINER FRAGMENT " + Files.readString(fragment));
+        if (Files.exists(evidence)) System.out.println("CONTAINER EVIDENCE " + Files.readString(evidence));
+        assertEquals(0, mapping.exitCode(), mapping.output());
+        var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+        var proof = MavenMappingEvidence.read(evidence);
+        org.junit.jupiter.api.Assertions.assertAll(
+                () -> assertTrue(decoded.collectionCompleted()),
+                () -> assertEquals(mapped, decoded.tests().keySet()),
+                () -> assertEquals(skipped, decoded.unmapped().stream().map(test -> test.test())
+                        .collect(java.util.stream.Collectors.toSet())),
+                () -> assertTrue(decoded.unmapped().stream().allMatch(test ->
+                        test.reason() == com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.SKIPPED),
+                        decoded.unmapped().toString()),
+                () -> assertEquals(skipped, proof.nonExecuted()),
+                () -> assertEquals(mapped, proof.executed()),
+                () -> assertFalse(Files.readString(fixture.resolve("module-a/target/stp/coverage-fragment-v3.json"))
+                        .contains("assignmentAbsorption")));
+        for (var coverage : decoded.tests().values()) {
+            assertEquals(com.sap.oss.smarttestpicker.coverage.model.TestOutcome.PASS, coverage.outcome());
+            assertTrue(coverage.coveredClasses().contains("a.AValue"));
+            assertTrue(coverage.coveredMethods().stream().anyMatch(method -> method.binaryClassName().equals("a.AValue")));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SkipDisabledClassTest", "SkipAbortedClassTest", "SkipRepeatedTest", "SkipFactoryTest"})
+    void skippedContainersAccountForEveryInventoriedIdentity(String scenario, @TempDir Path temp) throws Exception {
+        Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor"));
+        for (String type : List.of(scenario, "HealthyTest")) {
+            try (var source = getClass().getResourceAsStream("/skip-boundaries/" + type + ".java")) {
+                assertNotNull(source);
+                Files.copy(source, fixture.resolve("module-a/src/test/java/a/" + type + ".java"));
+            }
+        }
+        String revision = initializeGit(fixture);
+        Result discovery = maven(fixture, "process-test-classes", PLUGIN + "generate-reactor-head-test-inventory",
+                "-DsmartTestPicker.schemaVersion=3", "-DsmartTestPicker.prHeadRevision=" + revision,
+                "-DsmartTestPicker.testFilter=a." + scenario + ",a.HealthyTest");
+        assertEquals(0, discovery.exitCode(), discovery.output());
+        var assigned = new ExecutableHeadTestInventoryCodec().read(
+                fixture.resolve(".stp/head-test-inventory.json").toFile()).runnableTests();
+        var healthy = ExecutableTestIdentity.parse("maven:module-a::a.HealthyTest#healthy");
+        var skipped = assigned.stream().filter(test -> !test.equals(healthy))
+                .collect(java.util.stream.Collectors.toSet());
+        System.out.println("SKIP INVENTORY " + scenario + ": " + assigned);
+        assertTrue(assigned.contains(healthy));
+        assertEquals(1, skipped.size(), "Discovery must retain the skipped method or template");
+        Path assignment = fixture.resolve("assignment.json");
+        Files.writeString(assignment, executableAssignmentAtRevision(revision,
+                assigned.stream().map(Object::toString).toArray(String[]::new)));
+        Path fragment = fixture.resolve("target/skip-fragment.json");
+        Path evidence = fixture.resolve("target/skip-evidence.json");
+        var arguments = new java.util.ArrayList<>(List.of(PLUGIN + "prepare-reactor-executable-mapping", "verify",
+                PLUGIN + "aggregate-reactor-coverage-fragment", "-DsmartTestPicker.schemaVersion=3",
+                "-DsmartTestPicker.revision=" + revision, "-DsmartTestPicker.testsFile=" + assignment,
+                "-DsmartTestPicker.fragmentOutput=" + fragment, "-DsmartTestPicker.evidenceOutput=" + evidence));
+        // An explicit collector is used only for the comparative probe; the regression uses Maven's default.
+        String collector = System.getProperty("stp.skip.probe.collector");
+        if (collector != null) arguments.add("-DsmartTestPicker.coverageCollector=" + collector);
+        Result mapping = maven(fixture, arguments.toArray(String[]::new));
+        System.out.println("SKIP MAPPING " + scenario + " collector=" + collector + " exit=" + mapping.exitCode());
+        if (Files.exists(fragment)) System.out.println("SKIP FRAGMENT " + Files.readString(fragment));
+        if (Files.exists(evidence)) System.out.println("SKIP EVIDENCE " + Files.readString(evidence));
+        assertEquals(0, mapping.exitCode(), mapping.output());
+        var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+        var proof = MavenMappingEvidence.read(evidence);
+        org.junit.jupiter.api.Assertions.assertAll(
+                () -> assertEquals(Set.of(healthy), decoded.tests().keySet()),
+                () -> assertEquals(skipped, decoded.unmapped().stream().map(test -> test.test())
+                        .collect(java.util.stream.Collectors.toSet())),
+                () -> assertTrue(decoded.unmapped().stream().allMatch(test ->
+                        test.reason() == com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.SKIPPED),
+                        decoded.unmapped().toString()),
+                () -> assertEquals(skipped, proof.nonExecuted()),
+                () -> assertEquals(Set.of(healthy), proof.executed()),
+                () -> assertFalse(Files.readString(fixture.resolve("module-a/target/stp/coverage-fragment-v3.json"))
+                        .contains("assignmentAbsorption"), "Skipped identities must never be absorbed"));
+    }
+
 	private static final String STP_VERSION = System.getProperty("smartTestPicker.version");
 	private static final String PLUGIN = "com.sap.oss.smart-test-picker:smart-test-picker-maven:" + STP_VERSION + ":";
 	private static final Path LOCAL_REPOSITORY = Path.of("build/functional-test-maven-local-"

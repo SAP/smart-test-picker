@@ -28,6 +28,12 @@ or is unfinished. Failed tests become `FAILED`; unfinished or result-less tests
 become `COLLECTION_FAILED`; wholly aborted tests become `SKIPPED`. Passing tests
 with no hits are `PASS / COLLECTED_EMPTY`.
 
+The JUnit adapter reports inventoried MethodSource templates under skipped or assumption-aborted
+containers as positive non-execution even when no invocation children were generated. This covers
+disabled classes, nested classes, repeated tests and factories. Already started tests keep their
+observed outcomes and coverage; an `@AfterAll` abort does not make them skipped. Maven records these
+unstarted identities in `NON_EXECUTED`, and neither plugin absorbs them.
+
 Collector health counters and unowned error strings remain diagnostic information,
 not a shard-wide invalidation switch. Explicitly owned errors affect their named
 identities. ERROR setup diagnostics independently make collection incomplete.
