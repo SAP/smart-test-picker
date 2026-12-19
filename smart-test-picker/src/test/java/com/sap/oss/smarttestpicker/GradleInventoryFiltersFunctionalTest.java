@@ -30,7 +30,12 @@ class GradleInventoryFiltersFunctionalTest {
     private static final String MAPPING = "generateSmartTestMapping";
 
     static Stream<Arguments> selections() {
-        return Stream.of("8.14", "9.5.1", "9.7.1", "9.9.1").flatMap(version -> Stream.of(
+        var versions = List.of("8.14", "9.5.1", "9.7.1", "9.9.1");
+        String selected = System.getProperty("stp.test.gradleVersion");
+        if (selected != null && !versions.contains(selected)) {
+            throw new IllegalArgumentException("Unknown Gradle matrix version: " + selected);
+        }
+        return versions.stream().filter(version -> selected == null || version.equals(selected)).flatMap(version -> Stream.of(
                 new String[] {"none", ""},
                 new String[] {"class-files", "include '**/*Fast*'; exclude '**/*IT.class'"},
                 new String[] {"qualified-class", "filter { includeTestsMatching 'example.FastTest' }"},

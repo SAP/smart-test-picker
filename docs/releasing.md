@@ -6,10 +6,24 @@ separate: the workflow never requests automatic publication.
 
 ## Test on a pull request
 
-Open a PR against main. **Verify and stage release** runs the build and tests on
-Java 17 and 21 and stages all publications in a local Maven repository. Download
-that repository and the test reports from the Actions artifacts. Every PR update
-repeats these checks; merging first is not necessary.
+Open a PR against main. **CI** builds publications and runs all tests on Java 17
+and 21. Packaging and non-test checks run separately from eleven isolated test
+partitions per JDK. The large inventory matrices are partitioned by Gradle or
+Surefire/Failsafe version, without removing scenarios. Jobs run concurrently up
+to the account's runner limit. This does not enable concurrent test methods
+inside the suites or change the execution policy of their fixtures.
+
+Download the local Maven repositories from `release-verification-java-17` and
+`release-verification-java-21`, and test reports from the separate `test-results-*`
+artifacts. Each job also retains a local Gradle profile for timing analysis.
+Every PR update repeats the tests; merging first is not necessary.
+
+Dependency and compilation caches are enabled, but CI test tasks are never
+UP-TO-DATE or FROM-CACHE. The release workflow is manual-only and calls the same
+CI workflow before staging, so a PR no longer runs two copies of the full suite.
+The existing `build (17)` and `build (21)` checks require every partition and both
+artifact builds to succeed. Cancelling an obsolete PR run does not cancel a
+manual release upload.
 
 PR jobs do not use the release environment, signing secrets or Central token and
 never upload to Central. The existing bundle integration test uses a disposable

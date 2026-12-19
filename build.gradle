@@ -14,6 +14,7 @@ allprojects {
 apply from: 'gradle/readiness-checks.gradle'
 apply from: 'gradle/central-artifacts.gradle'
 apply from: 'gradle/shaded-notices.gradle'
+apply from: 'gradle/ci-tests.gradle'
 
 subprojects {
     // A Java 17 class-file target alone still permits linking to newer JDK APIs.

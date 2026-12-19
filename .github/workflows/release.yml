@@ -3,8 +3,6 @@
 name: Verify and stage release
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       upload:
@@ -22,37 +20,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        java: ['17', '21']
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: ${{ matrix.java }}
-      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
-        with:
-          cache-disabled: true
-      - name: Show Maven used by integration tests
-        run: mvn --version
-      - name: Build, test and stage publications locally (no release credentials)
-        run: ./gradlew --no-daemon --console=plain build check stageReadinessArtifacts --rerun-tasks
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: release-verification-java-${{ matrix.java }}
-          path: |
-            build/readiness/staging/
-            **/build/test-results/test/*.xml
-            **/build/reports/tests/test/
-          retention-days: 14
+    uses: ./.github/workflows/ci.yml
 
   stage:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -70,7 +38,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
         with:
-          cache-disabled: true
+          cache-read-only: true
       - name: Build signed bundle (committed non-SNAPSHOT version required)
         env:
           STP_SIGNING_KEY: ${{ secrets.STP_SIGNING_KEY }}

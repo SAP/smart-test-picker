@@ -36,6 +36,13 @@ The following rule governs code contributions:
 
 Use Java 17 or later and run `./gradlew test --rerun-tasks` for fresh module results.
 The test suites also require Maven 3.9.x on PATH: the Maven plugin integration tests and `PluginDefaultParityTest` call `mvn` and fail without it.
+CI partitions the same tests across isolated runners on Java 17 and 21. To repeat
+one partition locally, use `./gradlew ciTest -PciGroup=gradle` (or `small`, `maven`,
+`maven-reactor`). For a version matrix use, for example,
+`./gradlew ciTest -PciGroup=gradle-inventory -PciMatrixVersion=8.14` or
+`./gradlew ciTest -PciGroup=maven-inventory -PciMatrixVersion=3.5.6`.
+These commands force fresh tests while allowing cached compilation. Ordinary
+`test` and `check` still run the full suites with their normal cache behavior.
 Published classes must target Java 17 and compile against its API. Build publications and Javadoc
 locally with `stageReadinessArtifacts verifyReadinessJavadoc`; artifact verification uses an explicit
 non-SNAPSHOT test version as described in [artifact versioning](docs/artifact-versioning.md).
