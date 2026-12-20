@@ -71,7 +71,7 @@ Add core as a test dependency. It remains inactive during ordinary tests:
 ```
 
 `prepare-reactor-executable-mapping` supplies activation for schema-v3 mapping.
-For a manually configured JaCoCo mapping profile (including legacy schema-v2),
+For a manually configured JaCoCo collection profile,
 attach JaCoCo and use this Surefire/Failsafe configuration **only in that profile**:
 
 ```xml

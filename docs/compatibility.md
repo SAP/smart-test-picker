@@ -5,20 +5,18 @@ Artifact versions and wire versions are independent. All STP-owned modules curre
 
 | Contract | Version | Current use |
 | --- | ---: | --- |
-| Logical coverage map/fragment | 2 | Logical test identity without build target; retained Gradle/Maven/CLI flows |
 | Executable coverage map/fragment | 3 | Canonical build target plus logical identity; multimodule/multitarget Jenkins mapping |
 | Executable head inventory | 1 | Exact revision and target-qualified expected identities |
 | Executable shard assignment | 1 | Exact revision, shard and target-qualified identities |
-| Logical/executable execution evidence | 1 / 2 | Identity accounting for schema-2/schema-3 mapping; absorption audits distinguish unobserved owners |
+| Maven mapping evidence | 2 | Target-qualified observation accounting; independent of coverage schema |
 | Execution plan | 1 | `SELECT` or `RUN_ALL`, consumed by Gradle/Maven adapters |
 | Jenkins adapter contract | 1 | Exact equality for HPI-bundled adapters |
 
-Schema compatibility uses explicit equality, never numeric less-than comparison. Logical schema 2
-cannot recover execution targets and is not silently upgraded to schema 3. Native schema-v3 selection
+Only coverage schema 3 is supported. Unsupported or absent file versions fail; there is no logical
+schema-2 reader, migration or fallback. Native schema-v3 selection
 keeps execution targets through coverage, setup, new-test and unmapped decisions. Its executable head
 inventory must match the frozen PR head. The logical selected-tests list is a compatibility view of
-the final executable decision, never an input for reconstructing targets. The compatibility map
-loader remains available for publication validation and diagnostics, not native v3 selection.
+the final executable decision, never an input for reconstructing targets. Publication validates native readback directly, without projecting to logical coverage.
 Both CLI publication modes support multiple execution targets from the same build tool, without a
 wire-format change. Single-target summaries retain `executionTarget`; multi-target summaries instead
 contain sorted `executionTargets`. Cross-build-tool maps are not supported.
@@ -32,11 +30,10 @@ Maven 4 remains untested. Surefire/Failsafe 3.2.5, 3.5.6 and 3.6.1 are qualified
 defaults-only probes, and 2.22.2 is rejected. A supported version does not remove the topology and
 provider limitations in the module READMEs.
 
-Both tools default to ASM for schema-v3; Maven schema-v1/v2 defaults to JACOCO. Both tools apply effective provider/task filters to their
+Both tools default to ASM for executable mapping. Both tools apply effective provider/task filters to their
 v3 inventories, reject widening assignments and partial overload assignments, and share completed-ASM
 assignment absorption. JaCoCo mapping isolates build-tool-managed destinations and skips project
-coverage consumers; ASM coexistence leaves qualified project JaCoCo results intact. Schema-v2 paths
-do not inherit all schema-v3 guarantees.
+coverage consumers; ASM coexistence leaves qualified project JaCoCo results intact. Logical schema-v2 workflows have been removed; independent unversioned APIs remain separate.
 
 This repository does not qualify a current Jenkins integration runtime. Its separate repository owns
 its installation and compatibility requirements.

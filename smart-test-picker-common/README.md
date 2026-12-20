@@ -1,6 +1,9 @@
 # smart-test-picker-common
 
-Shared, build-tool-neutral contracts and engines used by Gradle, Maven, CLI and the Jenkins integration. Legacy unversioned map APIs remain for local compatibility, while production mapping/selection uses validated schema-2 and schema-3 semantic models.
+Shared, build-tool-neutral contracts and engines used by Gradle, Maven, CLI and the Jenkins integration. Legacy unversioned map APIs remain for local compatibility, while production mapping/selection uses the validated executable schema-3 model.
+
+The retained unversioned engines below are separate APIs; the native CLI and build-plugin selection
+entry points never fall back to them. Frozen selection does not inspect worktree edits.
 
 ## Engines
 
@@ -14,9 +17,9 @@ Shared, build-tool-neutral contracts and engines used by Gradle, Maven, CLI and 
 
 ## Coverage contracts
 
-Current versioned contracts include immutable logical schema-2 coverage and executable target-aware schema-3 coverage, revision-bound head inventories, shard assignments, fragments, setup scopes, unmapped tests, completeness, lifecycle state, deterministic codecs and validation. `ExecutableTestIdentity` combines a canonical build target with a logical `TestIdentity`; identities from different Maven modules or Gradle test tasks are never silently merged.
+Current versioned contracts include immutable executable target-aware schema-3 coverage, revision-bound head inventories, shard assignments, fragments, setup scopes, unmapped tests, completeness, lifecycle state, deterministic codecs and validation. `ExecutableTestIdentity` combines a canonical build target with a logical `TestIdentity`; identities from different Maven modules or Gradle test tasks are never silently merged.
 
-`CoverageMapContract.SCHEMA_VERSION` is the retained public alias for logical schema 2. `SCHEMA_V3` is the executable family and `LATEST_SCHEMA` identifies it. Wire/schema versions are independent of the `0.3.0-SNAPSHOT` artifact version.
+`CoverageMapContract.SCHEMA_VERSION` is 3, the sole supported coverage schema. Logical coverage models, codecs and selection APIs have been removed. Wire/schema versions are independent of the `0.3.0-SNAPSHOT` artifact version.
 
 ## Legacy coverage map (`mapper/`)
 
@@ -28,7 +31,7 @@ Current versioned contracts include immutable logical schema-2 coverage and exec
 
 ### Reader and Writer
 
-`CoverageMapReader` is the single entry point for loading coverage maps. It auto-detects the format:
+`CoverageMapReader` loads only the independent unversioned maps. Native maps use `ExecutableCoverageMapCodec`. It auto-detects the format:
 
 ```java
 CoverageMap map = CoverageMapReader.load(new File("coverage-map.json.gz"));
@@ -86,8 +89,7 @@ The legacy `TestSelector` (not the revision-bound `SchemaTestSelector`) implemen
 
 The revision-bound selector validates map/inventory compatibility and selects schema-3 executable
 identities directly, retaining target-owned coverage, setup scopes, unmapped entries and additions.
-`ExplicitPrSelectorFlow.selectExecutable` exposes the native result; `selectFiles` dispatches by
-map schema. The logical selected-tests list is derived only after the executable decision and must
+`ExplicitPrSelectorFlow.selectExecutable` exposes the native result; `selectFiles` accepts only published native v3 maps and executable inventories. The logical selected-tests list is derived only after the executable decision and must
 not be expanded back across the inventory. Maven, Gradle and CLI delegate selection to the same
 `SchemaTestSelector`. `CentralFailurePolicy` owns the bounded `CONTINUE`, `RUN_FULL_SUITE`, and
 `FAIL_BUILD` decision; CI adapters realize that decision.

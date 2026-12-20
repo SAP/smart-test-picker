@@ -27,7 +27,7 @@ publication; equal logical test names in different targets remain separate occur
 
 Both tools default to **ASM** for schema-v3 mapping; the examples also name it explicitly.
 Set `smartTestPicker.coverageCollector=JACOCO` to retain Maven's previous collector.
-Maven's legacy schema-v1/v2 flows still default to JaCoCo.
+Only coverage schema 3 is supported. Omitted schema options mean 3; explicit unsupported versions fail.
 ASM attaches STP's version-aligned agent automatically and derives scope from production outputs.
 A build that instruments no production class is rejected; an individual test with no edges is valid.
 
@@ -74,7 +74,7 @@ Generate the inventory at the checked-out revision:
 REVISION="$(git rev-parse HEAD)"
 mkdir -p stp-run/shards
 ./gradlew generateGradleExecutableHeadTestInventory \
-  -Dstp.revision="$REVISION" -Dstp.executableInventoryDiscovery=true
+  -Dstp.revision="$REVISION"
 cp build/executable-head-test-inventory.json stp-run/head-inventory.json
 ```
 
@@ -142,21 +142,22 @@ early phases again; tests run once. Plugins with early-phase side effects must t
 
 ## One-shard assignment
 
-Run this after either inventory command, before mapping. It copies the authoritative inventory,
-without guessing identities. Python 3 is needed only for this small example, not by the plugins:
+An assignment contains the exact executable identities from the inventory. For one shard, copy
+the inventory's `revision` and entire `tests` array into a version-1 assignment and add
+`"shardId": "local"`. Save it as `stp-run/shards/tests-local.json`. Do not remove execution
+targets or derive test names from source text. For example, an inventory containing only
+`gradle::test::example.ServiceTest#works` produces:
 
-```sh
-python3 - <<'PY'
-import json
-from pathlib import Path
-inventory = json.loads(Path("stp-run/head-inventory.json").read_text())
-assert inventory["version"] == 1
-assert len({test.split("::", 1)[0] for test in inventory["tests"]}) == 1
-assignment = dict(version=1, revision=inventory["revision"],
-                  shardId="local", tests=inventory["tests"])
-Path("stp-run/shards/tests-local.json").write_text(json.dumps(assignment) + "\n")
-PY
+```json
+{
+  "version": 1,
+  "revision": "<full revision from the inventory>",
+  "shardId": "local",
+  "tests": ["gradle::test::example.ServiceTest#works"]
+}
 ```
+
+Use the actual revision and identities from your inventory, including every target.
 
 For several shards, use a plan that partitions the inventory exactly and keeps a class's overloaded
 methods together. Inventory and assignment formats are distinct from the coverage schema.
@@ -196,7 +197,11 @@ java -jar "$STP_CLI" select-tests --map stp-run/coverage-map.json.gz \
 ```
 
 This writes a selection decision; it does not execute tests. Honor `FULL_SUITE`, `BASE_OUT_OF_DATE`
-and `ERROR` instead of treating every response as a filtered test list.
+and `ERROR` instead of treating every response as a filtered test list. A successfully written
+CLI `ERROR` response can have exit code 0; always inspect its status. Selection requires all three
+frozen revisions and a head-bound executable inventory. Staged, unstaged and untracked worktree
+changes are not selected. Missing inputs never default to HEAD. A failed selection invalidates the
+previous decision, while a failed map publication preserves the previous valid map.
 
 Native schema-v3 selection treats a changed Java test file as a whole test family: direct methods,
 siblings and deeper `@Nested` descendants are selected, even without a direct test on the outer
@@ -226,10 +231,9 @@ See [collector boundaries](docs/asm-coverage-mapping-current-state.md).
 
 ## Legacy workflows
 
-The older `generateSmartReports generateTestCoverageJson`, Maven `generate-reports` /
-`generate-coverage-map`, and CLI `generate-map` / `merge-maps` commands operate on the legacy
-JaCoCo format. Logical schema-2 flows also remain available. They are not substitutes for a v3
-inventory/assignment/join pipeline. See the module READMEs before mixing formats.
+The older `generateSmartReports generateTestCoverageJson`, Maven `generate-report` / `generate-coverage-map`, and CLI `generate-map` / `merge-maps` commands operate on the legacy
+JaCoCo format. Logical schema-2 maps, fragments, selection and synthetic mapping tasks have been removed.
+The independent unversioned commands are not substitutes for a v3 inventory/assignment/join pipeline. See the module READMEs before mixing formats.
 
 ## Reference and development
 

@@ -1,7 +1,7 @@
 # Coverage map semantic model
 
 The immutable records in `coverage.model` are separate from codecs in `coverage.serialization`.
-Schema 2 uses logical test identities. Schema 3 uses `ExecutableTestIdentity`: a canonical execution
+Only coverage schema 3 is supported. It uses `ExecutableTestIdentity`: a canonical execution
 target plus logical identity, so the same test in two build targets remains two executable occurrences.
 
 ## Identity
@@ -27,11 +27,10 @@ overloads of each assigned class/method name. Inventory identity remains descrip
 The model can represent a failed outcome separately from collection, but the ASM projector deliberately
 puts failed tests into unmapped `FAILED` rather than retaining their partial coverage.
 
-Setup scopes carry class coverage and affected containers; executable scopes also have an execution
-target owner. Selection conservatively includes tests in those containers for relevant changes.
+Setup scopes carry class/method coverage, affected containers and an execution target owner. Selection conservatively includes tests in those containers for relevant changes.
 Not every modeled setup kind is emitted by every collector.
 
-For schema-2 and schema-3 selection, a changed Java source identity matches its
+For native executable selection, a changed Java source identity matches its
 exact covered binary class name and nested names separated by a literal `$` in
 the class-name segment. For example, changing `example.Price` selects coverage of
 `example.Price$Rule`, including deeper, local and anonymous classes. The same rule
@@ -54,7 +53,7 @@ Both collectors propagate skipped or assumption-aborted containers to unstarted 
 including method templates without invocation children. Already observed tests retain their outcomes.
 All Maven/Gradle schema-v3 collector paths include these skipped identities in fragments; Maven keeps
 them in `NON_EXECUTED`, outside executed coverage owners. Maven JaCoCo execution sidecars take
-precedence over non-execution markers. Legacy schema-v1/v2 representation is unchanged.
+precedence over non-execution markers. Coverage schema-v1/v2 readers and writers are not available.
 
 ## Completeness and publication
 

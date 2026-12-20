@@ -56,14 +56,14 @@ public class RootSelectTestsMojo extends AbstractMojo
 	@Parameter(property = "smartTestPicker.fullSuiteTriggers")
 	private List<String> fullSuiteTriggers;
 
-	/** Expand selection to whole test classes instead of individual methods. Default: {@code false}. */
+	/** Retained parameter; native executable selection never widens the decision. Default: {@code false}. */
 	@Parameter(defaultValue = "false", property = "smartTestPicker.classLevelSelection")
 	private boolean classLevelSelection;
-	/** Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. Default: {@code unset; explicit PR mode is disabled unless configured}. */
+	/** Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.integrationRevision") private String integrationRevision;
-	/** Frozen full PR base commit for explicit PR selection. Default: {@code unset; required with explicit PR selection}. */
+	/** Frozen full PR base commit for explicit PR selection. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.prBaseRevision") private String prBaseRevision;
-	/** Expected full head revision for inventory or explicit PR selection. Default: {@code unset; inventory uses checked-out HEAD, explicit selection requires a full commit}. */
+	/** Frozen full PR head revision. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.prHeadRevision") private String prHeadRevision;
 
 	@Override

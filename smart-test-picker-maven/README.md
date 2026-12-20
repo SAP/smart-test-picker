@@ -34,7 +34,7 @@ Use `smart-test-picker:smart-test` instead of `root-select-tests test` to execut
 selected targets through an in-process `verify` lifecycle. This v3 path does not recollect
 or merge the baseline through legacy map codecs. Early lifecycle phases can repeat;
 do not bind `smart-test` into the lifecycle it invokes. `NONE` executes no tests and
-`FULL_SUITE` retains the build's normal test selection. Schema-v2 workflows are unchanged.
+`FULL_SUITE` retains the build's normal test selection. Only coverage schema 3 is supported.
 Schema-v3 selection requires the explicit frozen revisions; it never falls back to the
 logical workspace-selection path when those inputs are omitted.
 
@@ -57,7 +57,8 @@ For active collection, `smartTestPicker.coverageCollector=ASM|JACOCO` selects th
 collector; absent/blank selection defaults to ASM for schema-v3 mapping. Schema-v3 mapping preparation
 sets activation and selection in Surefire/Failsafe. Legacy/manual mapping profiles
 must explicitly enable collection; an output directory alone does not activate it.
-Maven schema-v1/v2 flows support only JaCoCo and retain it as their default.
+Omitted coverage schema options mean 3. Explicit 1, 2, 4 and malformed versions are rejected,
+including report conversion before an ASM skip and preparation before it sets target properties.
 For schema-v3 JaCoCo mapping, select `-DsmartTestPicker.coverageCollector=JACOCO`;
 `-DsmartTestPicker.coverageCollector=ASM` remains an explicit equivalent of the default.
 Package prefixes are derived from compiled production outputs unless explicitly overridden.
@@ -231,8 +232,8 @@ repeated and factory MethodSource templates without generated children and tests
 They belong to `NON_EXECUTED`, not `EXECUTED` or coverage owners, and are not absorbed.
 A later container abort does not reclassify tests that already ran. For JaCoCo, any execution
 identity sidecar wins over non-execution markers: PASS stays mapped and FAIL stays `FAILED`.
-Only assigned non-executed identities are added to schema-v3 fragments; schema-v1/v2 output
-and Maven evidence classification are unchanged. Existing finalization guards still apply.
+Only assigned non-executed identities are added to schema-v3 fragments. Maven evidence remains
+version 2 with the same classification. Existing finalization guards still apply.
 
 ## Coordinates
 
@@ -249,8 +250,7 @@ and Maven evidence classification are unchanged. Existing finalization guards st
 | Goal | Mojo Class | Description |
 |------|-----------|-------------|
 | `generate-coverage-map` | `GenerateCoverageMapMojo` | Generates JSON coverage map from per-test XML reports |
-| `generate-coverage-fragment` | `GenerateCoverageFragmentMojo` | Generates JaCoCo schema-v2/v3 fragments or finalizes ASM schema-v3 fragments with assignment absorption and execution evidence |
-| `generate-head-test-inventory` | `GenerateHeadTestInventoryMojo` | Discovers exact JUnit identities for the current module without running tests |
+| `generate-coverage-fragment` | `GenerateCoverageFragmentMojo` | Generates executable JaCoCo fragments or finalizes executable ASM fragments with assignment absorption and execution evidence |
 | `generate-reactor-head-test-inventory` | `GenerateReactorHeadTestInventoryMojo` | Writes one authoritative inventory for the effective reactor |
 | `prepare-reactor-executable-mapping` | `PrepareReactorExecutableMappingMojo` | Routes a schema-3 executable assignment to exact reactor targets before test execution |
 | `aggregate-reactor-coverage-fragment` | `AggregateReactorCoverageFragmentMojo` | Validates and atomically publishes the reactor fragment/evidence pair |
@@ -268,8 +268,7 @@ For executable schema 3, use the reactor inventory goal with `-DsmartTestPicker.
 It records canonical Maven execution targets rather than inferring module ownership from package or
 class names. Jenkins executable mapping supplies an assignment, invokes
 `prepare-reactor-executable-mapping`, executes the ordinary configured test lifecycle, and invokes
-`aggregate-reactor-coverage-fragment`. Logical schema-2 goals remain supported for their existing
-contract; they are not a substitute for target-qualified ownership.
+`aggregate-reactor-coverage-fragment`. Logical schema-2 goals and output have been removed.
 
 ### Executable inventory and provider selection
 
@@ -315,7 +314,7 @@ or `-Dit.test`, fail with module/provider/execution context rather than writing 
 Discovery requires a JUnit Platform engine on the project's resolved test runtime classpath;
 provider-only engine injection is not supported. An omitted launcher is resolved at the project's
 Platform engine version.
-Configure selection in the build instead. Schema-v2 inventory behavior is unchanged.
+Configure selection in the build instead. The former logical inventory goal has been removed.
 Review probes of provider defaults also matched ordinary execution on Surefire/Failsafe 3.0.0 and
 3.1.2; these narrow probes do not extend the fully qualified version matrix. Version 2.22.2 is
 rejected because its discovery API is incompatible. Compatibility failures identify the module,
@@ -331,12 +330,12 @@ mvn process-test-classes com.sap.oss.smart-test-picker:smart-test-picker-maven:0
   -DsmartTestPicker.prHeadRevision="$GIT_COMMIT"
 ```
 
-`generate-head-test-inventory` remains a single-module goal. The reactor goal uses the effective
+The reactor inventory goal also handles single-module projects. It uses the effective
 `${reactorProjects}` list, so Maven `-pl ... -am` limits the inventory to that effective reactor.
 
 Selector goals generate inventory automatically. Root and `smart-test` flows discover every non-POM
-reactor module using its test output and test runtime classpath; an exact cross-module identity
-collision fails open.
+reactor module using its test output and runtime classpath. Target qualification precedes aggregation,
+so the same logical test can belong to distinct targets. Discovery errors fail without a partial inventory.
 
 ### Legacy map aggregation
 
@@ -382,14 +381,15 @@ Common parameters across mojos:
 | `coverageMapFile` | `${project.build.directory}/test-coverage-map.json` | Coverage map path |
 | `selectedTestsFile` | `${project.build.directory}/selected-tests.json` | Selection output path |
 
-The `select-tests`, `root-select-tests`, and `smart-test` goals also support additive explicit PR mode
+The `select-tests`, `root-select-tests`, and `smart-test` goals require frozen explicit PR inputs
 through `smartTestPicker.integrationRevision`, `smartTestPicker.prBaseRevision`, and
-`smartTestPicker.prHeadRevision`; setting any one requires all three frozen full commit IDs. Inventory
+`smartTestPicker.prHeadRevision`; all three frozen full commit IDs are mandatory. Inventory
 generation uses the target test runtime (`ResolutionScope.TEST`) and stamps `prHeadRevision` only after
 workspace HEAD verification. The goals delegate revision policy and committed
 `mapRevision..prHeadRevision` analysis to common core. `BASE_OUT_OF_DATE` prevents selective execution,
 `ERROR` fails the goal, and normal `FULL_SUITE`, `NONE`, and `SELECTED` retain their established
-Surefire/filter behavior. With no explicit revisions the local/worktree flow is unchanged.
+target-specific provider behavior. Missing or partial revisions fail and invalidate the previous
+decision. There is no local/worktree mode or substitution of HEAD.
 
 ## Per-Test Coverage Collection (JaCoCo)
 
@@ -471,41 +471,21 @@ provide dependencies required by narrowed modules. Final evidence is written eve
 Maven failure when the session callback is reached; it cannot make the failed Maven invocation
 successful.
 
-## Schema-v2 fragment production and reactor aggregation
+## Executable fragment production and reactor aggregation
 
-The additive `generate-coverage-fragment` goal consumes the identity sidecars emitted by
-`smart-test-picker-core` and the status/XML artifacts emitted by `generate-reports`. CI must supply
-the exact revision and shard; the plugin never discovers Git revision for this goal.
+Use `prepare-reactor-executable-mapping`, the provider lifecycle and
+`aggregate-reactor-coverage-fragment` in that order, as in the
+[root Maven quick start](../README.md#quick-start-maven). Preparation pins the exact target
+assignment and module-local output locations. The aggregator reads conventional
+`target/stp/coverage-fragment-v3<target-suffix>.json` and
+`target/stp/execution-evidence-v2<target-suffix>.json` files and atomically publishes the requested
+shard fragment/evidence pair. Evidence version 2 is an independent retained format.
 
-```bash
-mvn verify \
-  com.sap.oss.smart-test-picker:smart-test-picker-maven:aggregate-reactor-coverage-fragment \
-  -DsmartTestPicker.revision="$GIT_COMMIT" \
-  -DsmartTestPicker.shardId="maven-1" \
-  -DsmartTestPicker.fragmentOutput=target/coverage-fragment-v2.json \
-  -DsmartTestPicker.evidenceOutput=target/execution-evidence-v1.json
-```
+The executable assignment supplies revision, shard and owners. Missing assigned outputs, invalid
+bindings, incomplete collection, foreign target owners, duplicates and evidence overlap reject
+aggregation and remove a stale accepted aggregate. Unassigned modules do not contribute old files.
 
-By default, `generate-coverage-fragment` preserves the single-module contract and writes the paths
-selected by `smartTestPicker.fragmentOutput` and `smartTestPicker.evidenceOutput` (defaulting to
-`target/coverage-fragment-v2.json` and `target/execution-evidence-v1.json`). A reactor build opts in
-to module-local intermediates with `smartTestPicker.moduleFragmentOutput` and
-`smartTestPicker.moduleEvidenceOutput`; both must be configured together and conventionally point
-to `target/stp/coverage-fragment-v2.json` and `target/stp/execution-evidence-v1.json`. The public,
-`aggregator=true` `aggregate-reactor-coverage-fragment` goal consumes only those conventional files
-after the reactor's `verify` lifecycle and atomically publishes the final paths supplied by Jenkins.
-Invoke it after `verify` in the same Maven command; a root project's `verify` runs before child
-modules reach that phase.
-
-The aggregator uses `STP_MAPPING_TESTS_FILE` as its authoritative shard assignment
-(`smartTestPicker.testsFile` is available for focused invocations). It rejects missing assigned
-module outputs, binding mismatches, global identity duplication, evidence overlap, and identities
-outside the shard. Non-POM modules with no assigned JUnit tests and no sidecars do not participate.
-There are no defaults for revision
-or shard. Maven preserves JVM method descriptors from JaCoCo XML and converts positive
-`setup:<className>` sessions into `FRAMEWORK_SETUP` scopes owned by that test container.
-Descriptor preservation does not guarantee method-entry completeness or temporal attribution
-soundness. See the [capability verification](https://github.com/SAP/smart-test-picker/blob/2cf74c0466049cbf80fe1bf38ed794e113f9fbef/verification/stp-capabilities-01/REPORT.md).
-A missing identity, exec, status, XML,
-or a malformed artifact makes the local fragment incomplete. This is collector-local truth only;
-expected-test and expected-shard completeness remain orchestration concerns.
+JaCoCo conversion constructs executable entries directly from identity/status/XML artifacts.
+Observed identity sidecars win over non-execution markers. Positive setup sessions become owned
+`FRAMEWORK_SETUP` scopes; exact JVM method descriptors and explicit class edges are preserved.
+A missing or invalid collected artifact is not silently treated as positive non-execution.

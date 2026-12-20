@@ -28,7 +28,7 @@ import picocli.CommandLine.Option;
 @Command(
 		name = "select-tests",
 		mixinStandardHelpOptions = true,
-		description = "Select tests impacted by code changes using coverage map and git diff"
+		description = "Select executable tests from a published schema-v3 map and frozen PR revisions"
 )
 public class SelectTestsCommand implements Callable<Integer>
 {

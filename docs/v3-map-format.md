@@ -2,7 +2,7 @@
 
 `ExecutableCoverageMapCodec` writes gzip files with `schemaVersion: 3` and
 `encoding: "indexed-delta-1"`. This replaces the original uncompressed v3 map representation;
-there is no migration reader for that experimental encoding. Schema-v1/v2 formats and the
+there is no migration reader for that experimental encoding. The independent unversioned formats and the
 schema-v3 **fragment and assignment** formats are unchanged. File extensions do not select
 the codec; `.json.gz` is recommended for new maps.
 
@@ -73,13 +73,13 @@ with the number of **references**; streaming does not mean the domain map is con
 ## Publication and selection
 
 `join-fragments` writes a staging file beside the destination, reopens it with the streaming
-reader, validates it, compares the entire model with the joined map, and loads it through
-`ExplicitPrSelectorFlow.selectionMap(Path)`. Only then does an atomic move replace the
+reader used by native selection, validates it and compares the entire model with the joined map.
+Only then does an atomic move replace the
 destination. Any failure deletes staging and preserves an existing map.
 
 The CLI summary reports compressed `fileSizeBytes`, `uncompressedSizeBytes`, and the canonical
 map `checksum`. The explicit-PR selector recognizes gzip by its header, reads the schema with
-a streaming reader, and uses this v3 codec. Its legacy v2 load path is unchanged.
+a streaming reader, and uses this v3 codec. There is no coverage-v2 reader or fallback.
 
 Native v3 selection retains executable keys throughout the decision. Coverage and unmapped state
 are evaluated per occurrence; setup scope membership is bounded by both owner and container.

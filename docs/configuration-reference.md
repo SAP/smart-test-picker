@@ -6,7 +6,7 @@ properties use `-D`, parameters without a property use the goal's POM `<configur
 properties belong to `smartTestPicker { ... }`. Read-only injected Maven values are listed explicitly
 rather than silently excluded. An unset value is not necessarily optional: goal validation can require it.
 
-Schema 3 is the executable, target-qualified workflow. Schema 2 is logical identity coverage. `legacy`
+Coverage schema 3 is the only supported coverage schema, with target-qualified identities. `legacy`
 means the unversioned JaCoCo map/report flow, not the compact v3 format. Inventory/assignment files
 have their own version 1 even when used with schema 3. See the [workflow](../README.md),
 [Gradle details](../smart-test-picker/README.md), [Maven details](../smart-test-picker-maven/README.md),
@@ -20,54 +20,49 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 
 | ID | Default | Meaning | Schema |
 | --- | --- | --- | --- |
-| `maven:aggregate-reactor-coverage-fragment` | not applicable | Validates module/target-local schema-v2/v3 results and produces one shard result. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:evidenceOutput` | unset | Execution-evidence output path, separate from the coverage fragment. User property: `smartTestPicker.evidenceOutput`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:fragmentOutput` | unset | Accepted coverage fragment output path; not a published coverage map. User property: `smartTestPicker.fragmentOutput`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:project` | ${project} | Read-only Maven injection: current Maven project. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:revision` | unset; required for mapping | Exact source revision to which the assignment and fragment must be bound. User property: `smartTestPicker.revision`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:schemaVersion` | 2 | Select the logical schema 2 or executable schema 3 path supported by this goal. User property: `smartTestPicker.schemaVersion`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:shardAssignments` | ${env.STP_MAPPING_TESTS_FILE} | Revision-bound executable shard assignment used for aggregation accounting. User property: `smartTestPicker.testsFile`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 2, 3 |
-| `maven:aggregate-reactor-coverage-fragment:testTarget` | test | Legacy test-target label or execution target supplied by orchestration. User property: `smartTestPicker.testTarget`. | 2, 3 |
-| `maven:generate-coverage-fragment` | not applicable | Converts JaCoCo sessions or validates and finalizes ASM fragments, including audited assignment absorption. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:assignmentFile` | ${env.STP_MAPPING_TESTS_FILE} | Revision-bound executable shard assignment; preparation may only narrow each target's effective selection. User property: `smartTestPicker.testsFile`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:coverageCollector` | ASM (schema 3), JACOCO (legacy) | Choose ASM or JACOCO for explicitly activated collection. User property: `smartTestPicker.coverageCollector`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:evidenceOutput` | ${project.build.directory}/execution-evidence-v1.json | Execution-evidence output path, separate from the coverage fragment. User property: `smartTestPicker.evidenceOutput`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:execDir` | ${project.build.directory}/jacoco | Directory containing per-test JaCoCo session execution data. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:executionTarget` | unset | Canonical build execution target that owns the fragment's test identities. User property: `smartTestPicker.executionTarget`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:failsafeReportsDir` | ${project.build.directory}/failsafe-reports | Failsafe XML outcome reports used when finalizing collected coverage. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:fragmentOutput` | ${project.build.directory}/coverage-fragment-v2.json | Accepted coverage fragment output path; not a published coverage map. User property: `smartTestPicker.fragmentOutput`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:moduleDiagnosticOutput` | unset | Prepared ASM agent diagnostic path for one module/target. User property: `smartTestPicker.moduleDiagnosticOutput`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:moduleEvidenceOutput` | unset | Prepared execution-evidence path for one module/target. User property: `smartTestPicker.moduleEvidenceOutput`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:moduleFragmentOutput` | unset | Prepared coverage fragment path for one module/target. User property: `smartTestPicker.moduleFragmentOutput`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:reportsDir` | ${project.build.directory}/jacoco-xml | Directory of JaCoCo XML coverage reports consumed by this goal. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:revision` | unset; required for mapping | Exact source revision to which the assignment and fragment must be bound. User property: `smartTestPicker.revision`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:schemaVersion` | 2 | Select the logical schema 2 or executable schema 3 path supported by this goal. User property: `smartTestPicker.schemaVersion`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:surefireReportsDir` | ${project.build.directory}/surefire-reports | Surefire XML outcome reports used when finalizing collected coverage. | 2, 3 (ASM only 3) |
-| `maven:generate-coverage-fragment:testTarget` | test | Legacy test-target label or execution target supplied by orchestration. User property: `smartTestPicker.testTarget`. | 2, 3 (ASM only 3) |
+| `maven:aggregate-reactor-coverage-fragment` | not applicable | Validates module/target-local schema-v3 results and produces one shard result. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:evidenceOutput` | unset | Execution-evidence output path, separate from the coverage fragment. User property: `smartTestPicker.evidenceOutput`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:fragmentOutput` | unset | Accepted coverage fragment output path; not a published coverage map. User property: `smartTestPicker.fragmentOutput`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:project` | ${project} | Read-only Maven injection: current Maven project. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:revision` | unset; required for mapping | Exact source revision to which the assignment and fragment must be bound. User property: `smartTestPicker.revision`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:schemaVersion` | 3 | Coverage schema; only 3 is supported. User property: `smartTestPicker.schemaVersion`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:shardAssignments` | ${env.STP_MAPPING_TESTS_FILE} | Revision-bound executable shard assignment used for aggregation accounting. User property: `smartTestPicker.testsFile`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 3 |
+| `maven:aggregate-reactor-coverage-fragment:testTarget` | test | Legacy test-target label or execution target supplied by orchestration. User property: `smartTestPicker.testTarget`. | 3 |
+| `maven:generate-coverage-fragment` | not applicable | Converts JaCoCo sessions or validates and finalizes ASM fragments, including audited assignment absorption. | 3 |
+| `maven:generate-coverage-fragment:assignmentFile` | ${env.STP_MAPPING_TESTS_FILE} | Revision-bound executable shard assignment; preparation may only narrow each target's effective selection. User property: `smartTestPicker.testsFile`. | 3 |
+| `maven:generate-coverage-fragment:coverageCollector` | ASM | Choose ASM or JACOCO for explicitly activated collection. User property: `smartTestPicker.coverageCollector`. | 3 |
+| `maven:generate-coverage-fragment:evidenceOutput` | ${project.build.directory}/execution-evidence-v2.json | Execution-evidence output path, separate from the coverage fragment. User property: `smartTestPicker.evidenceOutput`. | 3 |
+| `maven:generate-coverage-fragment:execDir` | ${project.build.directory}/jacoco | Directory containing per-test JaCoCo session execution data. | 3 |
+| `maven:generate-coverage-fragment:executionTarget` | unset | Canonical build execution target that owns the fragment's test identities. User property: `smartTestPicker.executionTarget`. | 3 |
+| `maven:generate-coverage-fragment:failsafeReportsDir` | ${project.build.directory}/failsafe-reports | Failsafe XML outcome reports used when finalizing collected coverage. | 3 |
+| `maven:generate-coverage-fragment:fragmentOutput` | ${project.build.directory}/coverage-fragment-v3.json | Accepted coverage fragment output path; not a published coverage map. User property: `smartTestPicker.fragmentOutput`. | 3 |
+| `maven:generate-coverage-fragment:moduleDiagnosticOutput` | unset | Prepared ASM agent diagnostic path for one module/target. User property: `smartTestPicker.moduleDiagnosticOutput`. | 3 |
+| `maven:generate-coverage-fragment:moduleEvidenceOutput` | unset | Prepared execution-evidence path for one module/target. User property: `smartTestPicker.moduleEvidenceOutput`. | 3 |
+| `maven:generate-coverage-fragment:moduleFragmentOutput` | unset | Prepared coverage fragment path for one module/target. User property: `smartTestPicker.moduleFragmentOutput`. | 3 |
+| `maven:generate-coverage-fragment:reportsDir` | ${project.build.directory}/jacoco-xml | Directory of JaCoCo XML coverage reports consumed by this goal. | 3 |
+| `maven:generate-coverage-fragment:revision` | unset; required for mapping | Exact source revision to which the assignment and fragment must be bound. User property: `smartTestPicker.revision`. | 3 |
+| `maven:generate-coverage-fragment:schemaVersion` | 3 | Coverage schema; only 3 is supported. User property: `smartTestPicker.schemaVersion`. | 3 |
+| `maven:generate-coverage-fragment:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 3 |
+| `maven:generate-coverage-fragment:surefireReportsDir` | ${project.build.directory}/surefire-reports | Surefire XML outcome reports used when finalizing collected coverage. | 3 |
 | `maven:generate-coverage-map` | not applicable | Maven Mojo that generates the JSON coverage map from per-test JaCoCo XML reports. Equivalent of the Gradle generateTestCoverageJson task. Reads per-test XML reports produced by JaCoCo and writes a unified JSON coverage map with metadata. Usage: mvn smart-test-picker:generate-coverage-map | legacy |
 | `maven:generate-coverage-map:baseBranch` | main | Git base branch used by the legacy change-detection and storage flow. User property: `smartTestPicker.baseBranch`. | legacy |
 | `maven:generate-coverage-map:outputFile` | ${project.build.directory}/test-coverage-map.json | Destination of this goal's generated or downloaded artifact. | legacy |
 | `maven:generate-coverage-map:projectDir` | ${project.basedir} | Read-only Maven injection: current module base directory. | legacy |
 | `maven:generate-coverage-map:reportsDir` | ${project.build.directory}/jacoco-xml | Directory of JaCoCo XML coverage reports consumed by this goal. | legacy |
-| `maven:generate-head-test-inventory` | not applicable | Generates the exact schema-v2 inventory using JUnit Platform discovery only. | 2 |
-| `maven:generate-head-test-inventory:outputFile` | ${project.build.directory}/head-test-inventory.json | Destination of this goal's generated or downloaded artifact. | 2 |
-| `maven:generate-head-test-inventory:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 2 |
-| `maven:generate-head-test-inventory:project` | ${project} | Read-only Maven injection: current Maven project. | 2 |
-| `maven:generate-reactor-head-test-inventory` | not applicable | Generates a revision-bound logical schema-v2 or executable schema-v3 inventory for the effective Maven reactor. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:executionId` | unset (provider default execution) | Provider execution ID used to distinguish a qualified Maven execution target. User property: `smartTestPicker.executionId`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:executionProfile` | unset (no profile qualifier) | Profile qualifier in the canonical Maven execution target; does not replace Maven profile activation. User property: `smartTestPicker.executionProfile`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:executionType` | unset (unqualified Surefire target) | Provider kind, surefire or failsafe, used for target resolution and effective test selection. User property: `smartTestPicker.executionType`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:outputFile` | ${session.executionRootDirectory}/.stp/head-test-inventory.json | Destination of this goal's generated or downloaded artifact. User property: `smartTestPicker.outputFile`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:project` | ${project} | Read-only Maven injection: current Maven project. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:reactorRoot` | Maven execution root | Canonical reactor root used to derive stable module-relative execution targets. User property: `smartTestPicker.reactorRoot`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:schemaVersion` | 2 | Select the logical schema 2 or executable schema 3 path supported by this goal. User property: `smartTestPicker.schemaVersion`. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:session` | ${session} | Read-only Maven injection: current Maven session. | 2, 3 |
-| `maven:generate-reactor-head-test-inventory:testFilter` | unset (no additional narrowing) | Additional narrowing filter applied after the provider's effective test selection. User property: `smartTestPicker.testFilter`. | 2, 3 |
+| `maven:generate-reactor-head-test-inventory` | not applicable | Generates a revision-bound executable schema-v3 inventory for the effective Maven reactor. | 3 |
+| `maven:generate-reactor-head-test-inventory:executionId` | unset (provider default execution) | Provider execution ID used to distinguish a qualified Maven execution target. User property: `smartTestPicker.executionId`. | 3 |
+| `maven:generate-reactor-head-test-inventory:executionProfile` | unset (no profile qualifier) | Profile qualifier in the canonical Maven execution target; does not replace Maven profile activation. User property: `smartTestPicker.executionProfile`. | 3 |
+| `maven:generate-reactor-head-test-inventory:executionType` | unset (unqualified Surefire target) | Provider kind, surefire or failsafe, used for target resolution and effective test selection. User property: `smartTestPicker.executionType`. | 3 |
+| `maven:generate-reactor-head-test-inventory:outputFile` | ${session.executionRootDirectory}/.stp/head-test-inventory.json | Destination of this goal's generated or downloaded artifact. User property: `smartTestPicker.outputFile`. | 3 |
+| `maven:generate-reactor-head-test-inventory:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 3 |
+| `maven:generate-reactor-head-test-inventory:project` | ${project} | Read-only Maven injection: current Maven project. | 3 |
+| `maven:generate-reactor-head-test-inventory:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 3 |
+| `maven:generate-reactor-head-test-inventory:reactorRoot` | Maven execution root | Canonical reactor root used to derive stable module-relative execution targets. User property: `smartTestPicker.reactorRoot`. | 3 |
+| `maven:generate-reactor-head-test-inventory:schemaVersion` | 3 | Coverage schema; only 3 is supported. User property: `smartTestPicker.schemaVersion`. | 3 |
+| `maven:generate-reactor-head-test-inventory:session` | ${session} | Read-only Maven injection: current Maven session. | 3 |
+| `maven:generate-reactor-head-test-inventory:testFilter` | unset (no additional narrowing) | Additional narrowing filter applied after the provider's effective test selection. User property: `smartTestPicker.testFilter`. | 3 |
 | `maven:generate-report` | not applicable | Maven Mojo that generates an HTML dashboard report of test selection results. Equivalent of the Gradle generateTestReport task. Reads coverage map and selected tests, produces a self-contained HTML dashboard with stat cards, donut charts, coverage matrix, and source pages. Usage: mvn smart-test-picker:generate-report | legacy |
 | `maven:generate-report:classLevelSelection` | false | Expand selection to whole test classes instead of individual methods. User property: `smartTestPicker.classLevelSelection`. | legacy |
 | `maven:generate-report:coverageMapFile` | ${project.build.directory}/test-coverage-map.json | Coverage map input used for selection or report generation. | legacy |
@@ -77,21 +72,21 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:generate-report:reportFile` | ${project.build.directory}/reports/smart-test-picker/index.html | Destination of the generated HTML report. | legacy |
 | `maven:generate-report:selectedTestsFile` | ${project.build.directory}/selected-tests.json | Selected-test JSON output or input, according to the selection/report goal. | legacy |
 | `maven:generate-report:sourceDir` | ${project.basedir}/src/main/java | Production source directory used to render source coverage reports. | legacy |
-| `maven:generate-reports` | not applicable | Maven Mojo that converts per-test JaCoCo .exec files into XML reports. Equivalent of the Gradle generateSmartReports task. Scans for session_*.exec files produced by the per-test JaCoCo instrumentation and generates one XML report per test. Usage: mvn smart-test-picker:generate-reports | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:classesDir` | ${project.build.outputDirectory} | Compiled production classes directory. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:coverageCollector` | ASM (schema 3), JACOCO (legacy) | Choose ASM or JACOCO for explicitly activated collection. User property: `smartTestPicker.coverageCollector`. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:execDir` | ${project.build.directory}/jacoco | Directory containing per-test session_*.exec files. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:reportDir` | ${project.build.directory}/jacoco-xml | Output directory for generated XML reports. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:schemaVersion` | 2 | Select the logical schema 2 or executable schema 3 path supported by this goal. User property: `smartTestPicker.schemaVersion`. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:session` | ${session} | Read-only Maven injection: current Maven session. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:sourceDir` | ${project.basedir}/src/main/java | Source directory for source file references in XML reports. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:generate-reports:threads` | 0 | Number of parallel threads for report generation. User property: `smartTestPicker.threads`. | legacy, 2, 3 (JACOCO; skips ASM) |
-| `maven:help` | not applicable | Display help information on smart-test-picker-maven. Call mvn ${goalPrefix}:help -Ddetail=true -Dgoal= to display parameter details. | legacy, 2, 3 |
-| `maven:help:detail` | false | If true, display all settable properties for each goal. | legacy, 2, 3 |
-| `maven:help:goal` | unset | The name of the goal for which to show help. If unspecified, all goals will be displayed. | legacy, 2, 3 |
-| `maven:help:indentSize` | 2 | The number of spaces per indentation level, should be positive. | legacy, 2, 3 |
-| `maven:help:lineLength` | 80 | The maximum length of a display line, should be positive. | legacy, 2, 3 |
+| `maven:generate-reports` | not applicable | Maven Mojo that converts per-test JaCoCo .exec files into XML reports. Equivalent of the Gradle generateSmartReports task. Scans for session_*.exec files produced by per-test JaCoCo collection and generates one XML report per test; explicit JACOCO is required, ASM skips conversion. Usage: mvn smart-test-picker:generate-reports | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:classesDir` | ${project.build.outputDirectory} | Compiled production classes directory. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:coverageCollector` | ASM | Choose ASM or JACOCO for explicitly activated collection. User property: `smartTestPicker.coverageCollector`. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:execDir` | ${project.build.directory}/jacoco | Directory containing per-test session_*.exec files. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:reportDir` | ${project.build.directory}/jacoco-xml | Output directory for generated XML reports. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:schemaVersion` | 3 | Coverage schema; only 3 is supported. User property: `smartTestPicker.schemaVersion`. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:session` | ${session} | Read-only Maven injection: current Maven session. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:sourceDir` | ${project.basedir}/src/main/java | Source directory for source file references in XML reports. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:generate-reports:threads` | 0 | Number of parallel threads for report generation. User property: `smartTestPicker.threads`. | legacy, 3 (JACOCO; skips ASM) |
+| `maven:help` | not applicable | Display help information on smart-test-picker-maven. Call mvn ${goalPrefix}:help -Ddetail=true -Dgoal= to display parameter details. | legacy, 3 |
+| `maven:help:detail` | false | If true, display all settable properties for each goal. | legacy, 3 |
+| `maven:help:goal` | unset | The name of the goal for which to show help. If unspecified, all goals will be displayed. | legacy, 3 |
+| `maven:help:indentSize` | 2 | The number of spaces per indentation level, should be positive. | legacy, 3 |
+| `maven:help:lineLength` | 80 | The maximum length of a display line, should be positive. | legacy, 3 |
 | `maven:merge-coverage-maps` | not applicable | Aggregator Mojo that merges per-module coverage maps into a single unified map. Runs once on the root project after all modules have completed their verify phase. Scans reactor modules for target/test-coverage-map.json, merges all test mappings into one map, and writes the result to the root project's target/test-coverage-map.json. The merged map uses the metadata (commitId, baseBranch, timestamp) from the first module that has one \u2014 all modules share the same commit context. | legacy |
 | `maven:merge-coverage-maps:outputFile` | ${project.build.directory}/test-coverage-map.json | Output file for the merged coverage map. | legacy |
 | `maven:merge-coverage-maps:project` | ${project} | Read-only Maven injection: current Maven project. | legacy |
@@ -131,106 +126,102 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:prepare-reactor-executable-mapping:session` | ${session} | Read-only Maven injection: current Maven session. | 3 |
 | `maven:prepare-reactor-executable-mapping:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 3 |
 | `maven:prepare-reactor-executable-mapping:testFilter` | unset (no additional narrowing) | Additional narrowing filter applied after the provider's effective test selection. User property: `smartTestPicker.testFilter`. | 3 |
-| `maven:pull-map` | not applicable | Downloads map bytes from the remote HTTP store; HTTP 404 is not an error. | legacy, 2, 3 (byte transport) |
-| `maven:pull-map:baseBranch` | main | Git base branch used by the legacy change-detection and storage flow. User property: `smartTestPicker.baseBranch`. | legacy, 2, 3 (byte transport) |
-| `maven:pull-map:outputFile` | ${project.build.directory}/test-coverage-map.json | Destination of this goal's generated or downloaded artifact. User property: `smartTestPicker.outputFile`. | legacy, 2, 3 (byte transport) |
-| `maven:pull-map:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | legacy, 2, 3 (byte transport) |
-| `maven:pull-map:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | legacy, 2, 3 (byte transport) |
-| `maven:pull-map:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | legacy, 2, 3 (byte transport) |
-| `maven:push-map` | not applicable | Uploads map bytes to the configured remote HTTP store. | legacy, 2, 3 (byte transport) |
-| `maven:push-map:baseBranch` | main | Git base branch used by the legacy change-detection and storage flow. User property: `smartTestPicker.baseBranch`. | legacy, 2, 3 (byte transport) |
-| `maven:push-map:inputFile` | ${project.build.directory}/test-coverage-map.json | Coverage-map bytes to upload to the configured remote store. User property: `smartTestPicker.inputFile`. | legacy, 2, 3 (byte transport) |
-| `maven:push-map:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | legacy, 2, 3 (byte transport) |
-| `maven:push-map:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | legacy, 2, 3 (byte transport) |
-| `maven:push-map:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | legacy, 2, 3 (byte transport) |
+| `maven:pull-map` | not applicable | Downloads map bytes from the remote HTTP store; HTTP 404 is not an error. | legacy, 3 (byte transport) |
+| `maven:pull-map:baseBranch` | main | Git base branch used by the legacy change-detection and storage flow. User property: `smartTestPicker.baseBranch`. | legacy, 3 (byte transport) |
+| `maven:pull-map:outputFile` | ${project.build.directory}/test-coverage-map.json | Destination of this goal's generated or downloaded artifact. User property: `smartTestPicker.outputFile`. | legacy, 3 (byte transport) |
+| `maven:pull-map:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | legacy, 3 (byte transport) |
+| `maven:pull-map:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | legacy, 3 (byte transport) |
+| `maven:pull-map:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | legacy, 3 (byte transport) |
+| `maven:push-map` | not applicable | Uploads map bytes to the configured remote HTTP store. | legacy, 3 (byte transport) |
+| `maven:push-map:baseBranch` | main | Git base branch used by the legacy change-detection and storage flow. User property: `smartTestPicker.baseBranch`. | legacy, 3 (byte transport) |
+| `maven:push-map:inputFile` | ${project.build.directory}/test-coverage-map.json | Coverage-map bytes to upload to the configured remote store. User property: `smartTestPicker.inputFile`. | legacy, 3 (byte transport) |
+| `maven:push-map:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | legacy, 3 (byte transport) |
+| `maven:push-map:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | legacy, 3 (byte transport) |
+| `maven:push-map:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | legacy, 3 (byte transport) |
 | `maven:root-generate-report` | not applicable | Aggregator Mojo that merges per-module coverage maps and generates the HTML report. Combines the work of merge-coverage-maps and the old root-generate-report into a single aggregator invocation. Scans reactor modules for per-module coverage maps, merges them, then generates the unified HTML dashboard. | legacy |
 | `maven:root-generate-report:classLevelSelection` | false | Expand selection to whole test classes instead of individual methods. User property: `smartTestPicker.classLevelSelection`. | legacy |
 | `maven:root-generate-report:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | legacy |
 | `maven:root-generate-report:project` | ${project} | Read-only Maven injection: current Maven project. | legacy |
 | `maven:root-generate-report:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | legacy |
-| `maven:root-select-tests` | not applicable | Selects reactor tests through common policy. Schema 3 preserves executable targets and pins separate provider execution filters; schema 2 retains legacy includes files. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 2, 3 |
-| `maven:root-select-tests:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
-| `maven:root-select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:integrationRevision` | unset; explicit PR mode is disabled unless configured | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:prBaseRevision` | unset; required with explicit PR selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:project` | ${project} | Read-only Maven injection: current Maven project. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 2; 3 via explicit PR flow |
-| `maven:select-tests` | not applicable | Maven Mojo that selects tests impacted by code changes. Equivalent of the Gradle selectTests task. Reads the coverage map, detects git changes, and writes selected-tests.json plus a Surefire-compatible includes file. Usage: mvn smart-test-picker:select-tests | 2; 3 via explicit PR flow |
-| `maven:select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 2, 3 |
-| `maven:select-tests:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
-| `maven:select-tests:coverageMapFile` | ${project.build.directory}/test-coverage-map.json | Coverage map input used for selection or report generation. | 2; 3 via explicit PR flow |
-| `maven:select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
-| `maven:select-tests:headTestInventoryFile` | ${project.build.directory}/head-test-inventory.json | Revision-bound inventory of runnable head tests used during selection. | 2; 3 via explicit PR flow |
-| `maven:select-tests:integrationRevision` | unset; explicit PR mode is disabled unless configured | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 2; 3 via explicit PR flow |
-| `maven:select-tests:mavenProject` | ${project} | Read-only Maven injection: current Maven project. | 2; 3 via explicit PR flow |
-| `maven:select-tests:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 2; 3 via explicit PR flow |
-| `maven:select-tests:prBaseRevision` | unset; required with explicit PR selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 2; 3 via explicit PR flow |
-| `maven:select-tests:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 2; 3 via explicit PR flow |
-| `maven:select-tests:projectDir` | ${project.basedir} | Read-only Maven injection: current module base directory. | 2; 3 via explicit PR flow |
-| `maven:select-tests:selectedTestsFile` | ${project.build.directory}/selected-tests.json | Selected-test JSON output or input, according to the selection/report goal. | 2; 3 via explicit PR flow |
-| `maven:select-tests:testClassesDir` | ${project.build.testOutputDirectory} | Compiled test-class directory used by legacy inventory/selection paths. | 2; 3 via explicit PR flow |
-| `maven:smart-test` | not applicable | Schema 3 selects executable occurrences and verifies pinned provider executions without rewriting the baseline. Schema 2 retains forked verification and legacy reports. | 2; 3 via explicit PR flow |
-| `maven:smart-test:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and native verification. | 2, 3 |
-| `maven:smart-test:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
-| `maven:smart-test:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:integrationRevision` | unset; explicit PR mode is disabled unless configured | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:prBaseRevision` | unset; required with explicit PR selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:project` | ${project} | Read-only Maven injection: current Maven project. | 2; 3 via explicit PR flow |
-| `maven:smart-test:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 2; 3 via explicit PR flow |
-| `maven:smart-test:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | 2; 3 via explicit PR flow |
-| `maven:smart-test:springProfiles` | unset | Spring profiles forwarded to the managed test execution. User property: `spring.profiles.active`. | 2; 3 via explicit PR flow |
+| `maven:root-select-tests` | not applicable | Selects executable reactor tests from a published map and frozen revisions, preserving targets and pinning separate provider execution filters. | 3 |
+| `maven:root-select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 3 |
+| `maven:root-select-tests:classLevelSelection` | false | Retained property; has no effect on native selection, which never widens executable decisions. User property: `smartTestPicker.classLevelSelection`. | 3 |
+| `maven:root-select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 3 |
+| `maven:root-select-tests:integrationRevision` | unset; required for selection | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 3 |
+| `maven:root-select-tests:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 3 |
+| `maven:root-select-tests:prBaseRevision` | unset; required for selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 3 |
+| `maven:root-select-tests:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 3 |
+| `maven:root-select-tests:project` | ${project} | Read-only Maven injection: current Maven project. | 3 |
+| `maven:root-select-tests:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 3 |
+| `maven:select-tests` | not applicable | Maven Mojo that selects tests impacted by code changes. Equivalent of the Gradle selectTests task. Reads the coverage map, detects git changes, and writes selected-tests.json plus a Surefire-compatible includes file. Usage: mvn smart-test-picker:select-tests | 3 |
+| `maven:select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 3 |
+| `maven:select-tests:classLevelSelection` | false | Retained property; has no effect on native selection, which never widens executable decisions. User property: `smartTestPicker.classLevelSelection`. | 3 |
+| `maven:select-tests:coverageMapFile` | ${project.build.directory}/test-coverage-map.json | Coverage map input used for selection or report generation. | 3 |
+| `maven:select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 3 |
+| `maven:select-tests:headTestInventoryFile` | ${project.build.directory}/head-test-inventory.json | Revision-bound inventory of runnable head tests used during selection. | 3 |
+| `maven:select-tests:integrationRevision` | unset; required for selection | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 3 |
+| `maven:select-tests:mavenProject` | ${project} | Read-only Maven injection: current Maven project. | 3 |
+| `maven:select-tests:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 3 |
+| `maven:select-tests:prBaseRevision` | unset; required for selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 3 |
+| `maven:select-tests:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 3 |
+| `maven:select-tests:projectDir` | ${project.basedir} | Read-only Maven injection: current module base directory. | 3 |
+| `maven:select-tests:selectedTestsFile` | ${project.build.directory}/selected-tests.json | Selected-test JSON output or input, according to the selection/report goal. | 3 |
+| `maven:select-tests:testClassesDir` | ${project.build.testOutputDirectory} | Retained parameter; native inventory uses the provider's effective test-class directories. | 3 |
+| `maven:smart-test` | not applicable | Selects executable occurrences and verifies pinned provider executions without rewriting the published baseline. | 3 |
+| `maven:smart-test:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and native verification. | 3 |
+| `maven:smart-test:classLevelSelection` | false | Retained property; has no effect on native selection, which never widens executable decisions. User property: `smartTestPicker.classLevelSelection`. | 3 |
+| `maven:smart-test:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 3 |
+| `maven:smart-test:integrationRevision` | unset; required for selection | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 3 |
+| `maven:smart-test:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 3 |
+| `maven:smart-test:prBaseRevision` | unset; required for selection | Frozen full PR base commit for explicit PR selection. User property: `smartTestPicker.prBaseRevision`. | 3 |
+| `maven:smart-test:prHeadRevision` | unset; inventory uses checked-out HEAD, explicit selection requires a full commit | Expected full head revision for inventory or explicit PR selection. User property: `smartTestPicker.prHeadRevision`. | 3 |
+| `maven:smart-test:project` | ${project} | Read-only Maven injection: current Maven project. | 3 |
+| `maven:smart-test:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 3 |
+| `maven:smart-test:remotePassword` | unset | HTTP Basic Auth password for the remote store; supply credentials externally rather than in source. User property: `smartTestPicker.remotePassword`. | 3 |
+| `maven:smart-test:remoteUrl` | unset | Remote store base URL; the transport stores coverage-map bytes by base branch. User property: `smartTestPicker.remoteUrl`. | 3 |
+| `maven:smart-test:remoteUser` | unset | HTTP Basic Auth username for the remote store. User property: `smartTestPicker.remoteUser`. | 3 |
+| `maven:smart-test:springProfiles` | unset | Spring profiles forwarded to the managed test execution. User property: `spring.profiles.active`. | 3 |
 
 ## Gradle properties and tasks
 
 | ID | Default | Meaning | Schema |
 | --- | --- | --- | --- |
 | `gradle-task:aggregateGradleExecutableCoverage` | not applicable | Validates assigned target fragments and writes build/stp/executable-fragment.json, not a published map. | 3 |
-| `gradle-task:generateGradleExecutableHeadTestInventory` | not applicable | Aggregates project inventories into build/executable-head-test-inventory.json; discovery mode must be enabled. | 3 |
+| `gradle-task:generateGradleExecutableHeadTestInventory` | not applicable | Aggregates project inventories into build/executable-head-test-inventory.json; invoking inventory tasks activates assignment-free discovery. | 3 |
 | `gradle-task:generateGradleExecutableProjectInventory` | not applicable | Discovers effective JUnit Platform selection for this project's mapped Test tasks. | 3 |
-| `gradle-task:generateHeadTestInventory` | not applicable | Discovers logical identities from the standard test task into build/head-test-inventory.json. | 2 |
 | `gradle-task:generateSmartReports` | not applicable | Converts legacy per-test JaCoCo execution sessions to XML. | legacy |
-| `gradle-task:generateSmartTestCoverage` | not applicable | Dedicated standalone mapping Test task; not used as a synthetic target in schema 3. | 2 (ASM), legacy (JACOCO) |
-| `gradle-task:generateSmartTestMapping` | not applicable | Runs configured mapping targets and their collector/aggregation dependencies. | 2, 3; legacy JACOCO |
+| `gradle-task:generateSmartTestMapping` | not applicable | Runs configured original Test targets and their collector/aggregation dependencies. | 3 |
 | `gradle-task:generateStpJacocoExecutableFragment<segment>` | not applicable | Per-target task, created for JACOCO: converts sessions and outcomes to an executable fragment; segment is the sanitized Test task path. | 3 |
 | `gradle-task:generateTestCoverageJson` | not applicable | Converts legacy per-test XML coverage into build/test-coverage-map.json. | legacy |
 | `gradle-task:generateTestReport` | not applicable | Renders the legacy coverage/selection HTML report. | legacy |
-| `gradle-task:pullCoverageMap` | not applicable | Downloads map bytes to the local cache using remoteStore configuration. | legacy, 2, 3 (byte transport) |
-| `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 2, 3 (byte transport) |
-| `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 2, 3 |
-| `gradle-task:selectTests` | not applicable | Selects tests using the coverage map and Git changes; explicit PR mode requires three frozen revisions. | 2; 3 via explicit PR flow |
-| `gradle-task:smartTest` | not applicable | Schema 3 coordinates selected concrete Test targets with exact method filters; schema 2 uses the legacy synthetic Test task. Run after a separate selectTests invocation. | 2, 3 |
+| `gradle-task:pullCoverageMap` | not applicable | Downloads map bytes to the local cache using remoteStore configuration. | legacy, 3 (byte transport) |
+| `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 3 (byte transport) |
+| `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 3 |
+| `gradle-task:selectTests` | not applicable | Selects tests using the coverage map and Git changes; explicit PR mode requires three frozen revisions. | 3 |
+| `gradle-task:smartTest` | not applicable | Coordinates selected concrete Test targets with exact method filters from a validated native decision. Run after a separate selectTests invocation. | 3 |
 | `gradle-task:validateGradleSelectedTests` | not applicable | Checks selection revision and exact target membership before any selected Test task runs. | 3 |
 | `gradle-task:validateGradleExecutableSelection` | not applicable | Checks assignment narrowing against the original effective Test selections before execution. | 3 |
-| `gradle:baseBranch` | main | The base branch used for change detection (e.g. "main", "develop"). The coverage map is generated against this branch and used as the diff baseline. | 2, 3; legacy where applicable |
-| `gradle:classLevelSelection` | false | Expand legacy smartTest selection to whole classes. Native executable decisions are never widened. | 2; legacy where applicable |
-| `gradle:coverageCollector` | ASM | Accepts ASM or JACOCO, case-insensitively. | 2, 3; legacy where applicable |
-| `gradle:coverageExcludes` | empty | Additional ASM package prefixes to exclude. | 2, 3; legacy where applicable |
-| `gradle:coverageIncludes` | empty; schema-v3 mapping derives prefixes from production code sources | ASM package-prefix override. | 2, 3; legacy where applicable |
-| `gradle:executableAssignmentFile` | stp.executableAssignment, otherwise unset | Schema-v3 executable shard assignment. | 3 (schema selector defaults to 2) |
-| `gradle:executableInventoryDiscovery` | stp.executableInventoryDiscovery, or false | Assignment-free schema-v3 inventory discovery. | 3 (schema selector defaults to 2) |
-| `gradle:executionTarget` | stp.executionTarget, otherwise unset | Canonical adapter-supplied execution target. | 3 (schema selector defaults to 2) |
-| `gradle:fullSuiteTriggers` | empty (disabled) | Glob patterns for files that trigger a full test suite when changed. Use this for non-Java files that affect runtime behavior but are invisible to JaCoCo coverage (e.g. XML data models, Spring configuration, data files). Patterns are matched against git diff file paths relative to the project root. Standard glob syntax is supported (e.g. **\/*-items.xml, *\/spring*.xml). When any changed file matches a trigger pattern, the plugin outputs FULL_SUITE and all tests are run. This is the safety-first approach: when configuration files change, run everything. | 2, 3; legacy where applicable |
-| `gradle:integrationRevision` | unset | Frozen integration commit; setting any explicit revision requires all three. | 2, 3; legacy where applicable |
-| `gradle:mappingTestTasks` | stp.mappingTestTasks, or an empty list | Fully-qualified Test-task paths in the mapping scope. | 3 (schema selector defaults to 2) |
-| `gradle:maxCommitDistance` | 500 | Maximum number of commits between the coverage map's commitId and HEAD. If the distance exceeds this threshold, the mapping is considered stale and the full test suite is run instead. | 2, 3; legacy where applicable |
-| `gradle:prBaseRevision` | unset | Frozen PR base commit. | 2, 3; legacy where applicable |
-| `gradle:prHeadRevision` | unset | Frozen PR head commit and provenance for newly generated head inventory. | 2, 3; legacy where applicable |
-| `gradle:remoteStore` | an unconfigured storage extension, with publishing disabled | Remote map storage settings. | 2, 3; legacy where applicable |
-| `gradle:remoteStore.credentials` | credentials with username and password unset | HTTP Basic Auth credentials for the remote store. | 2, 3; legacy where applicable |
-| `gradle:remoteStore.credentials.password` | unset. Do not store credentials in project source | HTTP Basic Auth password. | 2, 3; legacy where applicable |
-| `gradle:remoteStore.credentials.username` | unset. Supply through an external credential provider | HTTP Basic Auth username. | 2, 3; legacy where applicable |
-| `gradle:remoteStore.push` | false. Set to true on CI builds on the main branch | Whether to push the coverage map after generation. | 2, 3; legacy where applicable |
-| `gradle:remoteStore.url` | unset; no remote store is configured | Base URL of the remote store (e.g. Nexus raw repository URL). Maps are stored at `{url}/{baseBranch}/test-coverage-map.json`. | 2, 3; legacy where applicable |
-| `gradle:revision` | stp.revision, then GIT_COMMIT, then UNKNOWN | Revision persisted in fragments. | 2, 3; legacy where applicable |
-| `gradle:runtimeSchemaVersion` | stp.schemaVersion, or 2 when unset | Runtime fragment schema: choose logical 2 or executable 3. | 2, 3 |
-| `gradle:shardId` | stp.shardId, otherwise the mapping task path | Optional externally orchestrated shard ID; defaults to the mapping task path. | 2, 3; legacy where applicable |
+| `gradle:baseBranch` | main | The base branch used for change detection (e.g. "main", "develop"). The coverage map is generated against this branch and used as the diff baseline. | 3; legacy where applicable |
+| `gradle:classLevelSelection` | false | Retained for independent legacy reporting; native executable selection never widens the decision. | legacy |
+| `gradle:coverageCollector` | ASM | Accepts ASM or JACOCO, case-insensitively. | 3; legacy where applicable |
+| `gradle:coverageExcludes` | empty | Additional ASM package prefixes to exclude. | 3; legacy where applicable |
+| `gradle:coverageIncludes` | empty; schema-v3 mapping derives prefixes from production code sources | ASM package-prefix override. | 3; legacy where applicable |
+| `gradle:executableAssignmentFile` | stp.executableAssignment, otherwise unset | Schema-v3 executable shard assignment. | 3 |
+| `gradle:fullSuiteTriggers` | empty (disabled) | Glob patterns for files that trigger a full test suite when changed. Use this for non-Java files that affect runtime behavior but are invisible to JaCoCo coverage (e.g. XML data models, Spring configuration, data files). Patterns are matched against git diff file paths relative to the project root. Standard glob syntax is supported (e.g. **\/*-items.xml, *\/spring*.xml). When any changed file matches a trigger pattern, the plugin outputs FULL_SUITE and all tests are run. This is the safety-first approach: when configuration files change, run everything. | 3; legacy where applicable |
+| `gradle:integrationRevision` | unset | Frozen integration commit; setting any explicit revision requires all three. | 3; legacy where applicable |
+| `gradle:mappingTestTasks` | stp.mappingTestTasks, or an empty list | Fully-qualified Test-task paths in the mapping scope. | 3 |
+| `gradle:maxCommitDistance` | 500 | Maximum number of commits between the coverage map's commitId and HEAD. If the distance exceeds this threshold, the mapping is considered stale and the full test suite is run instead. | 3; legacy where applicable |
+| `gradle:prBaseRevision` | unset | Frozen PR base commit. | 3; legacy where applicable |
+| `gradle:prHeadRevision` | unset | Frozen PR head commit and provenance for newly generated head inventory. | 3; legacy where applicable |
+| `gradle:remoteStore` | an unconfigured storage extension, with publishing disabled | Remote map storage settings. | 3; legacy where applicable |
+| `gradle:remoteStore.credentials` | credentials with username and password unset | HTTP Basic Auth credentials for the remote store. | 3; legacy where applicable |
+| `gradle:remoteStore.credentials.password` | unset. Do not store credentials in project source | HTTP Basic Auth password. | 3; legacy where applicable |
+| `gradle:remoteStore.credentials.username` | unset. Supply through an external credential provider | HTTP Basic Auth username. | 3; legacy where applicable |
+| `gradle:remoteStore.push` | false. Set to true on CI builds on the main branch | Whether to push the coverage map after generation. | 3; legacy where applicable |
+| `gradle:remoteStore.url` | unset; no remote store is configured | Base URL of the remote store (e.g. Nexus raw repository URL). Maps are stored at `{url}/{baseBranch}/test-coverage-map.json`. | 3; legacy where applicable |
+| `gradle:revision` | stp.revision, then GIT_COMMIT, then UNKNOWN | Revision persisted in fragments. | 3; legacy where applicable |
+| `gradle:runtimeSchemaVersion` | stp.schemaVersion, or 3 when unset | Coverage fragment schema; only 3 is supported. Schema selection alone never activates mapping. | 3 |
+| `gradle:shardId` | stp.shardId, otherwise the mapping task path | Optional externally orchestrated shard ID; defaults to the mapping task path. | 3; legacy where applicable |
 
 ## CLI commands and options
 
@@ -293,27 +284,27 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `cli:merge-maps:--version` | false | Picocli standard help/version option. | legacy |
 | `cli:merge-maps:-h` | false | Picocli standard help/version option. | legacy |
 | `cli:merge-maps:-V` | false | Picocli standard help/version option. | legacy |
-| `cli:pull-map` | not applicable | Downloads opaque map bytes from a configured remote store. | legacy, 2, 3 |
-| `cli:pull-map:--branch` | main | Base branch (default: main) | legacy, 2, 3 |
-| `cli:pull-map:--help` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:pull-map:--output` | unset | Output file path (default: local cache) | legacy, 2, 3 |
-| `cli:pull-map:--password` | unset | HTTP Basic Auth password | legacy, 2, 3 |
-| `cli:pull-map:--project-dir` | current directory | Project root directory (default: current dir) | legacy, 2, 3 |
-| `cli:pull-map:--url` | unset | Remote store base URL | legacy, 2, 3 |
-| `cli:pull-map:--user` | unset | HTTP Basic Auth username | legacy, 2, 3 |
-| `cli:pull-map:--version` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:pull-map:-h` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:pull-map:-V` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:push-map` | not applicable | Uploads opaque map bytes to a configured remote store. | legacy, 2, 3 |
-| `cli:push-map:--branch` | main | Base branch (default: main) | legacy, 2, 3 |
-| `cli:push-map:--help` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:push-map:--input` | unset | Coverage map file to upload | legacy, 2, 3 |
-| `cli:push-map:--password` | unset | HTTP Basic Auth password | legacy, 2, 3 |
-| `cli:push-map:--url` | unset | Remote store base URL | legacy, 2, 3 |
-| `cli:push-map:--user` | unset | HTTP Basic Auth username | legacy, 2, 3 |
-| `cli:push-map:--version` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:push-map:-h` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:push-map:-V` | false | Picocli standard help/version option. | legacy, 2, 3 |
+| `cli:pull-map` | not applicable | Downloads opaque map bytes from a configured remote store. | legacy, 3 |
+| `cli:pull-map:--branch` | main | Base branch (default: main) | legacy, 3 |
+| `cli:pull-map:--help` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:pull-map:--output` | unset | Output file path (default: local cache) | legacy, 3 |
+| `cli:pull-map:--password` | unset | HTTP Basic Auth password | legacy, 3 |
+| `cli:pull-map:--project-dir` | current directory | Project root directory (default: current dir) | legacy, 3 |
+| `cli:pull-map:--url` | unset | Remote store base URL | legacy, 3 |
+| `cli:pull-map:--user` | unset | HTTP Basic Auth username | legacy, 3 |
+| `cli:pull-map:--version` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:pull-map:-h` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:pull-map:-V` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:push-map` | not applicable | Uploads opaque map bytes to a configured remote store. | legacy, 3 |
+| `cli:push-map:--branch` | main | Base branch (default: main) | legacy, 3 |
+| `cli:push-map:--help` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:push-map:--input` | unset | Coverage map file to upload | legacy, 3 |
+| `cli:push-map:--password` | unset | HTTP Basic Auth password | legacy, 3 |
+| `cli:push-map:--url` | unset | Remote store base URL | legacy, 3 |
+| `cli:push-map:--user` | unset | HTTP Basic Auth username | legacy, 3 |
+| `cli:push-map:--version` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:push-map:-h` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:push-map:-V` | false | Picocli standard help/version option. | legacy, 3 |
 | `cli:query` | not applicable | Queries a legacy map by test, class, method or statistics. | legacy |
 | `cli:query:--class` | unset | Find all tests covering a class (FQN) | legacy |
 | `cli:query:--grep` | unset | Substring search across test names, classes, and methods | legacy |
@@ -340,25 +331,23 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `cli:refreshed-report:--version` | false | Picocli standard help/version option. | legacy |
 | `cli:refreshed-report:-h` | false | Picocli standard help/version option. | legacy |
 | `cli:refreshed-report:-V` | false | Picocli standard help/version option. | legacy |
-| `cli:select-tests` | not applicable | Selects against logical v2 maps, or v3 with explicit PR revisions and executable head inventory. | 2; 3 in explicit PR mode |
-| `cli:select-tests:--format` | json | Output format: json, txt, ant (default: json) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--full-suite-trigger` | new ArrayList&lt;&gt;() | Glob pattern that forces full suite when matched (repeatable) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--head-inventory` | unset | Exact logical head inventory for v2, or executable head inventory for v3 explicit PR selection. | 2; 3 in explicit PR mode |
-| `cli:select-tests:--help` | false | Picocli standard help/version option. | 2; 3 in explicit PR mode |
-| `cli:select-tests:--integration-revision` | unset | Frozen full integration commit ID (enables explicit PR mode) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--map` | unset | Coverage map file (JSON, indexed, or gzip). If not provided, resolves from local cache. | 2; 3 in explicit PR mode |
-| `cli:select-tests:--max-commit-distance` | 500 | Max commits before coverage map is considered stale (default: 500) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--output` | unset | Output file for selected tests | 2; 3 in explicit PR mode |
-| `cli:select-tests:--pr-base-revision` | unset | Frozen full PR base commit ID (explicit PR mode) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--pr-head-revision` | unset | Frozen full PR head commit ID (explicit PR mode) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--prefer-map` | nearest | Map selection mode when using cache: nearest, remote, local (default: nearest) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--project-dir` | current directory | Project root directory for git commands (default: current dir) | 2; 3 in explicit PR mode |
-| `cli:select-tests:--test-classes-dir` | unset | Deprecated legacy option; schema-v2 selection requires --head-inventory | 2; 3 in explicit PR mode |
-| `cli:select-tests:--version` | false | Picocli standard help/version option. | 2; 3 in explicit PR mode |
-| `cli:select-tests:-h` | false | Picocli standard help/version option. | 2; 3 in explicit PR mode |
-| `cli:select-tests:-V` | false | Picocli standard help/version option. | 2; 3 in explicit PR mode |
-| `cli:smart-test-picker` | not applicable | CLI entry point; choose a subcommand. | legacy, 2, 3 |
-| `cli:smart-test-picker:--help` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:smart-test-picker:--version` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:smart-test-picker:-h` | false | Picocli standard help/version option. | legacy, 2, 3 |
-| `cli:smart-test-picker:-V` | false | Picocli standard help/version option. | legacy, 2, 3 |
+| `cli:select-tests` | not applicable | Selects executable tests from a published v3 map, three frozen revisions and a head-bound executable inventory. | 3 |
+| `cli:select-tests:--format` | json | Output format: json only | 3 |
+| `cli:select-tests:--full-suite-trigger` | new ArrayList&lt;&gt;() | Glob pattern that forces full suite when matched (repeatable) | 3 |
+| `cli:select-tests:--head-inventory` | unset | Required executable head inventory bound to the PR head. | 3 |
+| `cli:select-tests:--help` | false | Picocli standard help/version option. | 3 |
+| `cli:select-tests:--integration-revision` | unset | Required frozen full integration commit ID | 3 |
+| `cli:select-tests:--map` | unset | Required published v3 gzip map; no cache fallback. | 3 |
+| `cli:select-tests:--max-commit-distance` | 500 | Max commits before coverage map is considered stale (default: 500) | 3 |
+| `cli:select-tests:--output` | unset | Output file for selected tests | 3 |
+| `cli:select-tests:--pr-base-revision` | unset | Required frozen full PR base commit ID | 3 |
+| `cli:select-tests:--pr-head-revision` | unset | Required frozen full PR head commit ID | 3 |
+| `cli:select-tests:--project-dir` | current directory | Project root directory for git commands (default: current dir) | 3 |
+| `cli:select-tests:--version` | false | Picocli standard help/version option. | 3 |
+| `cli:select-tests:-h` | false | Picocli standard help/version option. | 3 |
+| `cli:select-tests:-V` | false | Picocli standard help/version option. | 3 |
+| `cli:smart-test-picker` | not applicable | CLI entry point; choose a subcommand. | legacy, 3 |
+| `cli:smart-test-picker:--help` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:smart-test-picker:--version` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:smart-test-picker:-h` | false | Picocli standard help/version option. | legacy, 3 |
+| `cli:smart-test-picker:-V` | false | Picocli standard help/version option. | legacy, 3 |

@@ -15,6 +15,15 @@ All notable changes to this project will be documented in this file.
 - Central failure policy and revision-bound explicit/automatic selection contracts used by the Jenkins integration.
 
 ### Changed
+- BREAKING: coverage schema 3 is the only supported coverage format. Logical schema-2 models,
+  codecs, selection APIs, inventory goals/tasks and synthetic Gradle mapping have been removed.
+  Coverage options default to 3; other values and missing or malformed file metadata are rejected.
+- Selection requires a published executable map, frozen integration/base/head revisions and an
+  executable head inventory. Local worktree selection, automatic map-cache fallback, CLI text/Ant
+  output and the `--prefer-map` and `--test-classes-dir` selection options have been removed.
+  A failed selection invalidates the previous decision; failed publication preserves the previous map.
+- Ordinary Gradle builds remain independent of mapping inputs. Inventory discovery needs no
+  assignment; explicit mapping still requires a valid executable assignment.
 - CLI `join-fragments` accepts multiple execution targets of one build tool in both input modes.
   Multi-target summaries use sorted `executionTargets`; single-target summaries are unchanged.
 - Maven schema-v3 mapping now defaults to ASM, like Gradle; set
@@ -24,7 +33,7 @@ All notable changes to this project will be documented in this file.
 - ClassSource-only Vintage tests, which JaCoCo maps, become unmapped under the Maven ASM default
   and are always selected while present at head. Gradle ASM has the same limitation.
 - Maven JaCoCo schema-v3 fragments now include positively non-executed assigned tests as unmapped
-  `SKIPPED`, matching the other collector/tool combinations. Schema-v1/v2 output is unchanged.
+  `SKIPPED`, matching the other collector/tool combinations.
 - Maven derives the ASM scope after reactor compilation, allowing mapping from a cold checkout.
 - Maven and Gradle schema-v3 inventories follow effective provider/Test task selection. Assignments
   may only narrow it; partial overload assignments are rejected before test execution.
@@ -35,7 +44,8 @@ All notable changes to this project will be documented in this file.
 - Gradle inventory supports 8.0 to below 10.0. Maven schema-v3 inventory/preparation require 3.9 or
   later, qualified on 3.9.15; Maven 4 remains untested. Preparation repeats early lifecycle phases.
 - Unified all STP-owned module versions on `0.3.0-SNAPSHOT`.
-- Coverage-map schema 2 remains the logical wire family; schema 3 is the executable target-aware family. These schema numbers are independent from artifact versions.
+- Coverage-map schema numbers are independent from artifact versions. Execution evidence stays at
+  version 2; executable inventories, assignments and execution plans retain version 1.
 - Test identity, map and execution contracts now fail closed on incompatible or incomplete evidence.
 - BREAKING: Maven groupId migrated from `io.github.ljubisap` to `com.sap.oss.smart-test-picker`
 - BREAKING: Gradle plugin ID migrated from `io.github.ljubisap.smart-test-picker` to `com.sap.oss.smart-test-picker`
@@ -52,7 +62,7 @@ All notable changes to this project will be documented in this file.
   preserving distinct coverage for equal logical tests in different execution targets.
 - Schema-v3 PR selection preserves execution targets, avoiding unrelated namesake tests and
   selecting new target occurrences even when their logical test already exists in the map.
-- Schema-v2/v3 selection includes tests covering nested production classes when the enclosing
+- Native schema-v3 selection includes tests covering nested production classes when the enclosing
   Java source changes, for both direct and setup coverage, without recollecting existing maps.
 - The shared JUnit adapter records unstarted method templates under disabled or aborted containers
   as `SKIPPED` on Maven and Gradle ASM, as well as directly disabled parameterized methods.
@@ -68,5 +78,7 @@ All notable changes to this project will be documented in this file.
 
 ### Migration notes
 - The legacy unversioned Gradle JaCoCo map cannot represent setup ownership and now rejects positive setup coverage instead of publishing it under a pseudo-test. Use executable schema 3 with an authoritative task assignment; see [STP-GRADLE-SETUP-01](https://github.com/SAP/smart-test-picker/blob/2cf74c0466049cbf80fe1bf38ed794e113f9fbef/verification/stp-gradle-setup-01/REPORT.md).
-- Schema 2 maps cannot be treated as schema 3 executable maps; regenerate or retain the matching reader/workflow rather than changing the declared schema version.
+- Regenerate executable inventories and recollect schema-v3 maps instead of relabeling schema-2
+  files. There is no compatibility reader. Independent unversioned map generation, query, merge,
+  reporting and byte transport remain separate from the native workflow.
 - Consumers of the previous Maven coordinates, Gradle plugin ID, or Java package root must update to the `com.sap.oss.smart-test-picker` / `com.sap.oss.smarttestpicker` namespaces.
