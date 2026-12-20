@@ -14,6 +14,8 @@ import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
 import org.gradle.testkit.runner.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Real collection and CLI publication, followed by native selection and concrete test execution. */
 class GradlePublishedWorkflowFunctionalTest {
@@ -23,6 +25,166 @@ class GradlePublishedWorkflowFunctionalTest {
     private String base;
     private int invocation;
     private static final Set<String> BOTH = Set.of("a", "b");
+
+    @ParameterizedTest(name = "nested source workflow: {0}")
+    @ValueSource(strings = {"unchanged", "tax", "nested", "mixed", "setup", "deep"})
+    void nestedSourceChangesExecuteExactlyThePublishedSelection(String scenario) throws Exception {
+        nestedFixture(scenario);
+        base = git("rev-parse", "HEAD");
+        gradle(false, "generateGradleExecutableHeadTestInventory", "-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + base);
+        Path inventory = root.resolve("build/executable-head-test-inventory.json");
+        var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
+        Set<String> all = nestedIdentities(scenario, true);
+        assertEquals(all, strings(head.runnableTests()));
+        Path pairs = Files.createDirectories(evidence.resolve("pairs"));
+        Path assignment = pairs.resolve("tests-one.json");
+        Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                1, new CoverageMapRevision(base), new ShardId("one"), head.runnableTests())));
+        gradle(false, "generateSmartTestMapping", "-Dstp.revision=" + base,
+                "-Dstp.shardId=one", "-Dstp.executableAssignment=" + assignment);
+        Path raw = root.resolve("build/stp/executable-fragment.json");
+        var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(raw));
+        assertEquals(all, strings(fragment.tests().keySet()));
+        assertTrue(fragment.unmapped().isEmpty()); assertTrue(fragment.collectionCompleted());
+        assertTrue(fragment.tests().get(ExecutableTestIdentity.parse("gradle::test::example.OuterTest$Inner#nested"))
+                .coveredClasses().contains("example.Other"));
+        Files.copy(raw, pairs.resolve("fragment-one.json"));
+        Path map = evidence.resolve("published.json.gz");
+        cli("join-fragments", "--dir", pairs.toString(), "--expected-shards", "1", "--output", map.toString());
+        byte[] published = Files.readAllBytes(map);
+        assertEquals(CoverageMapLifecycleState.PUBLISHED, new ExecutableCoverageMapCodec().read(map).lifecycleState());
+
+        if (scenario.equals("tax") || scenario.equals("mixed"))
+            write("src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+        if (scenario.equals("nested") || scenario.equals("mixed"))
+            replaceNested("assertEquals(1, Other.value())", "assertEquals(2, Other.value())");
+        if (scenario.equals("setup")) replaceNested("int expected = 1", "int expected = Math.abs(-1)");
+        if (scenario.equals("deep")) replaceNested(nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(1, Other.value());"),
+                nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(2, Other.value());"));
+        git("add", "."); git("commit", "--allow-empty", "-qm", "head " + scenario);
+        String current = git("rev-parse", "HEAD");
+        boolean failing = Set.of("nested", "mixed", "deep").contains(scenario);
+        Files.deleteIfExists(root.resolve("build/executed.txt"));
+        gradle(failing, "test", "-Dstp.executableInventoryDiscovery=true", "--rerun-tasks", "--no-build-cache");
+        assertEquals(all.stream().sorted().toList(), nestedExecutions());
+        Set<String> failures = nestedFailures();
+        Set<String> expectedFailures = failing ? Set.of("gradle::test::example.OuterTest$Inner#nested") : Set.of();
+        if (scenario.equals("deep")) expectedFailures = Set.of("gradle::test::example.OuterTest$Inner$Deep#leaf");
+        assertEquals(expectedFailures, failures);
+        var options = List.of("-Dfixture.base=" + base, "-Dfixture.head=" + current,
+                "-Dfixture.map=" + map, "--configuration-cache", "--configuration-cache-problems=fail", "--rerun-tasks");
+        Set<String> expected = nestedIdentities(scenario, false);
+        // Check a real cache hit for both selection and the original Test task execution.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var selection = task("selectTests", false, options);
+            assertCache(selection, true, attempt == 0 ? "stored" : "reused");
+            var json = JsonParser.parseString(Files.readString(root.resolve("build/selected-tests.json"))).getAsJsonObject();
+            Set<String> actual = new TreeSet<>(); json.getAsJsonArray("selectedExecutableTests").forEach(v -> actual.add(v.getAsString()));
+            System.out.println("NESTED " + scenario + " selected=" + actual + " fullFailures=" + failures);
+            assertEquals(expected.isEmpty() ? "NONE" : "SELECTED", json.get("status").getAsString());
+            assertEquals(expected, actual);
+            Path cliResult = evidence.resolve("cli-selection.json");
+            cli("select-tests", "--map", map.toString(), "--project-dir", root.toString(),
+                    "--head-inventory", inventory.toString(), "--integration-revision", base,
+                    "--pr-base-revision", base, "--pr-head-revision", current, "--output", cliResult.toString());
+            var cliJson = JsonParser.parseString(Files.readString(cliResult)).getAsJsonObject().getAsJsonObject("selectionOutput");
+            Set<String> cliIds = new TreeSet<>(); cliJson.getAsJsonArray("selectedExecutableTests").forEach(v -> cliIds.add(v.getAsString()));
+            assertEquals(expected, cliIds);
+            Files.deleteIfExists(root.resolve("build/executed.txt"));
+            clearNestedReports();
+            var execution = task("smartTest", failing, options);
+            assertCache(execution, true, attempt == 0 ? "stored" : "reused");
+            assertEquals(expected.stream().sorted().toList(), nestedExecutions());
+            assertEquals(failures, nestedFailures(), "Selected execution must expose the same failures as the full suite");
+            assertArrayEquals(published, Files.readAllBytes(map));
+        }
+    }
+
+    private Set<String> nestedIdentities(String scenario, boolean all) {
+        Set<String> tests = new TreeSet<>();
+        if (all || Set.of("tax", "mixed").contains(scenario)) tests.add("gradle::test::example.TaxTest#direct");
+        if (all) tests.add("gradle::test::example.UnrelatedTest#unrelated");
+        if (all || Set.of("nested", "mixed", "setup", "deep").contains(scenario)) tests.add("gradle::test::example.OuterTest$Inner#nested");
+        if (Set.of("setup", "deep").contains(scenario)) for (String id : List.of("OuterTest#direct", "OuterTest$Sibling#sibling", "OuterTest$Inner$Deep#leaf"))
+            tests.add("gradle::test::example." + id);
+        return tests;
+    }
+    private List<String> nestedExecutions() throws Exception {
+        Path file = root.resolve("build/executed.txt");
+        return Files.exists(file) ? Files.readAllLines(file).stream().map(s -> "gradle::test::example." + s).sorted().toList() : List.of();
+    }
+    private Set<String> nestedFailures() throws Exception {
+        Set<String> result = new TreeSet<>(); Path reports = root.resolve("build/test-results/test");
+        if (!Files.isDirectory(reports)) return result;
+        try (var files = Files.list(reports)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".xml")).toList()) {
+                var cases = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file.toFile()).getElementsByTagName("testcase");
+                for (int i = 0; i < cases.getLength(); i++) {
+                    var test = (org.w3c.dom.Element) cases.item(i);
+                    if (test.getElementsByTagName("failure").getLength() + test.getElementsByTagName("error").getLength() > 0)
+                        result.add("gradle::test::" + test.getAttribute("classname") + "#" + test.getAttribute("name").replace("()", ""));
+                }
+            }
+        }
+        return result;
+    }
+    private void clearNestedReports() throws Exception {
+        Path reports = root.resolve("build/test-results/test");
+        if (Files.isDirectory(reports)) try (var files = Files.walk(reports)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+        }
+    }
+    private void replaceNested(String before, String after) throws Exception {
+        Path source = root.resolve("src/test/java/example/OuterTest.java");
+        Files.writeString(source, Files.readString(source).replace(before, after));
+    }
+    private void nestedFixture(String scenario) throws Exception {
+        root = Files.createDirectories(temporary.resolve("nested-workflow"));
+        evidence = Files.createDirectories(root.resolve("evidence"));
+        write("settings.gradle", "rootProject.name='nested-workflow'\n");
+        write("build.gradle", """
+                plugins { id 'java'; id 'com.sap.oss.smart-test-picker' }
+                repositories { mavenCentral() }
+                dependencies {
+                    testImplementation 'org.junit.jupiter:junit-jupiter:5.9.3'
+                    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.9.3'
+                    stpAgent files('%s')
+                }
+                test { useJUnitPlatform(); failFast = false }
+                smartTestPicker {
+                    runtimeSchemaVersion = 3
+                    mappingTestTasks = [':test']
+                    fullSuiteTriggers = []
+                    integrationRevision = providers.systemProperty('fixture.base')
+                    prBaseRevision = providers.systemProperty('fixture.base')
+                    prHeadRevision = providers.systemProperty('fixture.head')
+                }
+                tasks.named('selectTests') {
+                    if (providers.systemProperty('fixture.map').isPresent())
+                        coverageMapFile.set(file(providers.systemProperty('fixture.map').get()))
+                }
+                """.formatted(System.getProperty("stp.test.agent.jar").replace("\\", "/").replace("'", "\\'")));
+        for (String name : List.of("Other", "Tax", "Unrelated")) write("src/main/java/example/" + name + ".java",
+                "package example; class " + name + " { static int " + (name.equals("Tax") ? "rate" : "value") + "() { return 1; } }\n");
+        for (String name : List.of("Tax", "Unrelated")) write("src/test/java/example/" + name + "Test.java",
+                "package example; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*; class " + name + "Test { "
+                        + nestedMethod(name + "Test", name.equals("Tax") ? "direct" : "unrelated", "assertEquals(1, " + name + "." + (name.equals("Tax") ? "rate" : "value") + "());") + "}\n");
+        boolean family = Set.of("setup", "deep").contains(scenario);
+        write("src/test/java/example/OuterTest.java", "package example; import org.junit.jupiter.api.*; import static org.junit.jupiter.api.Assertions.*; class OuterTest {\n"
+                + (family ? "@BeforeEach void setup() { int expected = 1; assertEquals(expected, Other.value()); }\n"
+                        + nestedMethod("OuterTest", "direct", "assertEquals(1, Other.value());") : "")
+                + "@Nested class Inner {\n" + nestedMethod("OuterTest$Inner", "nested", "assertEquals(1, Other.value());")
+                + (family ? "@Nested class Deep {\n" + nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(1, Other.value());") + "}\n" : "")
+                + "}\n" + (family ? "@Nested class Sibling {\n" + nestedMethod("OuterTest$Sibling", "sibling", "assertEquals(1, Other.value());") + "}\n" : "") + "}\n");
+        write(".gitignore", "build/\n.gradle/\nevidence/\n");
+        git("init", "-q"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.invalid");
+        git("config", "commit.gpgsign", "false"); git("config", "tag.gpgsign", "false");
+        git("add", "."); git("commit", "-qm", "passing baseline");
+    }
+    private static String nestedMethod(String type, String method, String assertion) {
+        return "@Test void " + method + "() throws Exception { java.nio.file.Files.writeString(java.nio.file.Path.of(\"build/executed.txt\"), \""
+                + type + "#" + method + "\\n\", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); " + assertion + " }\n";
+    }
 
     @Test void publishedCoverageDrivesConsecutiveHeadsWithStrictCacheReuse() throws Exception {
         fixture();
