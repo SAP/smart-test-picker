@@ -114,9 +114,9 @@ class ExecutableShardingAndJoinTest
 		SetupScope scopeB = new SetupScope("junit-container:" + T.className(), SetupScopeType.CONTAINER,
 				Set.of("ProductionB"), Set.of(new TestContainer(T.className())), B.target());
 		var codec = new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec();
-		var first = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, REV, S0,
+		var first = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, REV, S0,
 				Map.of(A, covered("BodyA")), List.of(), List.of(scopeA), true);
-		var second = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, REV, S1,
+		var second = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, REV, S1,
 				Map.of(B, covered("BodyB")), List.of(), List.of(scopeB), true);
 		first = codec.deserialize(codec.serialize(first));
 		second = codec.deserialize(codec.serialize(second));
@@ -160,7 +160,7 @@ class ExecutableShardingAndJoinTest
 	@Test void skippedCollectorRecordIsAccountedOnlyByPositiveExecutionEvidence()
 	{
 		ExecutableShardPlan split = plan(Map.of(S0, Set.of(A), S1, Set.of(B)));
-		var skipped = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, REV, S1, Map.of(),
+		var skipped = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, REV, S1, Map.of(),
 				List.of(new ExecutableUnmappedTest(B, UnmappedReason.SKIPPED)), List.of(), true);
 		ExecutableCoverageMap map = join(split,
 				List.of(fragment(S0, Map.of(A, covered("A"))), skipped), Set.of(B));
@@ -186,7 +186,7 @@ class ExecutableShardingAndJoinTest
 	}
 	private static ExecutableCoverageFragment fragment(ShardId shard, Map<ExecutableTestIdentity, TestCoverage> tests)
 	{
-		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, REV, shard, tests, List.of(), List.of(), true);
+		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, REV, shard, tests, List.of(), List.of(), true);
 	}
 	private static ExecutableTestIdentity executable(String module, TestIdentity test)
 	{

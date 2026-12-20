@@ -90,11 +90,11 @@ class ExecutableCoverageMapContractTest
 
 	@Test void fragmentKeepsOwnersSeparateAndValidatesDisjointness()
 	{
-		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				REVISION, SHARD, Map.of(COMMON, covered("ClassA"), CHECKS, covered("ClassB")), List.of(), List.of(), true);
 		ExecutableCoverageFragmentCodec codec = new ExecutableCoverageFragmentCodec();
 		assertEquals(fragment.tests(), codec.deserialize(codec.serialize(fragment)).tests());
-		ExecutableCoverageFragment overlap = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		ExecutableCoverageFragment overlap = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				REVISION, SHARD, Map.of(COMMON, covered("ClassA")),
 				List.of(new ExecutableUnmappedTest(COMMON, UnmappedReason.FAILED)), List.of(), true);
 		assertTrue(ExecutableCoverageMapValidator.validate(overlap).has(ValidationCode.TEST_MAPPED_AND_UNMAPPED));
@@ -153,7 +153,7 @@ class ExecutableCoverageMapContractTest
 	private static ExecutableCoverageMap map(Map<ExecutableTestIdentity, TestCoverage> tests,
 			List<ExecutableUnmappedTest> unmapped, ExecutableCompleteness completeness)
 	{
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, REVISION, Instant.parse("2026-01-01T00:00:00Z"),
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, REVISION, Instant.parse("2026-01-01T00:00:00Z"),
 				new GeneratorProvenance("1", "1", "1", "17"), tests, unmapped, List.of(), completeness,
 				new MapStatistics(completeness.expectedTests().size(), tests.size(), unmapped.size(), 0,
 						tests.values().stream().mapToLong(value -> value.coveredClasses().size()).sum(), 0),

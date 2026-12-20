@@ -114,7 +114,7 @@ public final class MergeExecutableTargetFragmentsMojo extends AbstractMojo {
 		Set<ExecutableTestIdentity> overlap = new TreeSet<>(executed); overlap.retainAll(nonExecuted);
 		if (!overlap.isEmpty()) throw new IllegalArgumentException("EXECUTED/NON_EXECUTED overlap: " + overlap);
 		if (!evidenceOwners.equals(assignment.tests())) throw new IllegalArgumentException("Target evidence does not own exactly the shard assignment");
-		var result = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		var result = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				new CoverageMapRevision(revision), new ShardId(shardId), mapped,
 				new ArrayList<>(unmapped.values()), new ArrayList<>(scopes.values()), true);
 		if (!MavenMappingEvidence.coverageOwners(result).equals(executed))

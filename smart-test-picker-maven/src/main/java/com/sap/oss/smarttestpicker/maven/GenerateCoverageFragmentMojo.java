@@ -87,7 +87,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 
 	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
 	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion", required = true)
-	private int schemaVersion = CoverageMapContract.SCHEMA_V3;
+	private int schemaVersion = CoverageMapContract.SCHEMA_VERSION;
 
 	/** Canonical build execution target that owns the fragment's test identities. Default: {@code unset}. */
 	@Parameter(property = "smartTestPicker.executionTarget")
@@ -149,7 +149,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 
 	private void finalizeAsm(ExecutionTarget target) throws MojoExecutionException {
 		try {
-			if (schemaVersion != CoverageMapContract.SCHEMA_V3 || moduleFragmentOutput == null || moduleEvidenceOutput == null)
+			if (schemaVersion != CoverageMapContract.SCHEMA_VERSION || moduleFragmentOutput == null || moduleEvidenceOutput == null)
 				throw new IllegalArgumentException("ASM finalization requires prepared schema-v3 module outputs");
 			if (fragmentOutput.toPath().toAbsolutePath().normalize().equals(evidenceOutput.toPath().toAbsolutePath().normalize()))
 				throw new IllegalArgumentException("ASM fragment and evidence outputs must be distinct");
@@ -282,7 +282,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 	}
 
 	private ExecutionTarget validateRuntimeContext() throws MojoExecutionException {
-		if (schemaVersion != CoverageMapContract.SCHEMA_V3)
+		if (schemaVersion != CoverageMapContract.SCHEMA_VERSION)
 			throw new MojoExecutionException("Unsupported runtime schema version: " + schemaVersion);
 		if (executionTarget == null || executionTarget.isBlank())
 			throw new MojoExecutionException("Schema-v3 mapping requires an execution target");
@@ -459,7 +459,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			}
 		}
 
-		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision),
+		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision),
 				new ShardId(shardId), tests, new ArrayList<>(unmapped.values()), setupScopes, completed);
 	}
 

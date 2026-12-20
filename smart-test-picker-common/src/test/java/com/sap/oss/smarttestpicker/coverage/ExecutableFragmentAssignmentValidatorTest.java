@@ -78,7 +78,7 @@ class ExecutableFragmentAssignmentValidatorTest
 	private static ExecutableCoverageFragment fragment(Map<ExecutableTestIdentity, TestCoverage> mapped,
 			List<ExecutableUnmappedTest> unmapped)
 	{
-		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, REVISION, SHARD,
+		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, REVISION, SHARD,
 				mapped, unmapped, List.of(), true);
 	}
 

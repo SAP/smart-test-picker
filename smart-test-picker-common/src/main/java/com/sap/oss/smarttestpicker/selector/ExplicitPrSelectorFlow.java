@@ -29,7 +29,7 @@ public final class ExplicitPrSelectorFlow
 		try {
 			if (map == null || !map.isFile()) return error("Coverage map not found");
 			int schema = schemaVersion(map.toPath());
-			if (schema != CoverageMapContract.SCHEMA_V3) return error("Unsupported coverage schema: " + schema + "; only 3 is supported");
+			if (schema != CoverageMapContract.SCHEMA_VERSION) return error("Unsupported coverage schema: " + schema + "; only 3 is supported");
 			return selectExecutable(map, projectDir, new ExecutableHeadTestInventoryCodec().read(inventory),
 					integration, base, head, maxDistance, triggers);
 		} catch (Exception failure) { return error("Explicit PR selection failed: " + safeMessage(failure)); }

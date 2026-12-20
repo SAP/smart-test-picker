@@ -11,7 +11,7 @@ import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 public record FragmentProjectionConfig(int schemaVersion, CoverageMapRevision revision, ShardId shardId,
 		ExecutionTarget executionTarget) {
 	public FragmentProjectionConfig {
-		if (schemaVersion != CoverageMapContract.SCHEMA_V3)
+		if (schemaVersion != CoverageMapContract.SCHEMA_VERSION)
 			throw new IllegalArgumentException("Unsupported runtime schema version: " + schemaVersion);
 		if (revision == null) throw new IllegalArgumentException("revision is required");
 		if (shardId == null) throw new IllegalArgumentException("shardId is required");
@@ -23,7 +23,7 @@ public record FragmentProjectionConfig(int schemaVersion, CoverageMapRevision re
 		if (executionTarget == null || executionTarget.isBlank())
 			throw new IllegalArgumentException("Schema-v3 mapping requires an execution target");
 		try {
-			return new FragmentProjectionConfig(CoverageMapContract.SCHEMA_V3,
+			return new FragmentProjectionConfig(CoverageMapContract.SCHEMA_VERSION,
 					new CoverageMapRevision(revision), new ShardId(shardId), ExecutionTarget.parse(executionTarget));
 		} catch (IllegalArgumentException failure) {
 			throw new IllegalArgumentException("Malformed execution target: " + executionTarget, failure);

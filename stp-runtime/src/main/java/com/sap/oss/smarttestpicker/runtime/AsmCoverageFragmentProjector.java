@@ -92,7 +92,7 @@ public final class AsmCoverageFragmentProjector {
 						value.nested() ? SetupScopeType.NESTED_CONTAINER : SetupScopeType.CONTAINER,
 						value.methods().stream().map(MethodIdentity::binaryClassName).collect(java.util.stream.Collectors.toSet()),
 						Set.of(new TestContainer(value.binaryContainerName())), config.executionTarget())).toList();
-		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, config.revision(),
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, config.revision(),
 				config.shardId(), tests, unmapped, scopes, complete);
 		diagnostics.addAll(errors.stream().map(CollectorError::message).toList());
 		return new FragmentProjectionResult(fragment, diagnostics.stream().sorted().toList(), errors);

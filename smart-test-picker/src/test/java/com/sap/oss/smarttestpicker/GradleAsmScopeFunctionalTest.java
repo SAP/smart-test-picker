@@ -117,12 +117,13 @@ class GradleAsmScopeFunctionalTest {
 		assertEquals(before.tests(), fragment(project, "", "_test").tests());
 	}
 
-	@Test void schemaTwoWrongScopeAlsoFailsClosed() throws Exception {
+	@Test void unsupportedSchemaRejectsBeforeScopeDerivation() throws Exception {
 		Path project = fixture("schema-two", "coverageIncludes = ['absent.']", false, false, false);
 		append(project.resolve("build.gradle"), "smartTestPicker { runtimeSchemaVersion = 2 }\n");
 		var result = run(project, true);
-		assertTrue(result.getOutput().contains("ASM scope matched zero instrumented classes: classesTransformed=0"));
-		assertFalse(Files.exists(output(project, "", "_generateSmartTestCoverage").resolve("fragment.json")));
+		assertTrue(result.getOutput().contains("Unsupported coverage schema: 2"), result.getOutput());
+		assertFalse(Files.exists(output(project, "", "_test").resolve("fragment.json")));
+		assertFalse(Files.exists(project.resolve("test-body-ran")));
 	}
 
 	private Path fixture(String name, String includes, boolean multi, boolean fixtures, boolean integration) throws Exception {

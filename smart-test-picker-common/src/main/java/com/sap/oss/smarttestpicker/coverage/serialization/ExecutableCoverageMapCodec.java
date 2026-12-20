@@ -71,7 +71,7 @@ public final class ExecutableCoverageMapCodec
         {
             CanonicalMapInput in = new CanonicalMapInput(reader, canonical);
             in.object(); in.name("schemaVersion"); int version = in.integer();
-            if (version != CoverageMapContract.SCHEMA_V3)
+            if (version != CoverageMapContract.SCHEMA_VERSION)
             {
                 throw invalid(ValidationCategory.INCOMPATIBLE_SCHEMA,
                         version > 3 ? ValidationCode.HIGHER_SCHEMA_VERSION : ValidationCode.SCHEMA_VERSION_MISMATCH,

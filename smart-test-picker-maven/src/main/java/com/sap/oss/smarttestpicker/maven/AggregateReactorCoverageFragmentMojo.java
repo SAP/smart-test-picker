@@ -157,7 +157,7 @@ public final class AggregateReactorCoverageFragmentMojo extends AbstractMojo {
 			}
 			executed.addAll(evidence.executed()); nonExecuted.addAll(evidence.nonExecuted());
 		}
-		ExecutableCoverageFragment result = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		ExecutableCoverageFragment result = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				new CoverageMapRevision(revision), new ShardId(shardId), mapped, new ArrayList<>(unmapped.values()), new ArrayList<>(scopes.values()), true);
 		Set<ExecutableTestIdentity> owners = MavenMappingEvidence.coverageOwners(result);
 		ExecutableFragmentAssignmentValidator.validate(result, assignment, nonExecuted);

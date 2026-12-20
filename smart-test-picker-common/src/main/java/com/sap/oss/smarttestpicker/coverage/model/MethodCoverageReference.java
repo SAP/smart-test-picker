@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.sap.oss.smarttestpicker.coverage.model;
 
-/** Reserved schema-v1 affordance; resolving this artifact is not implemented in Task 5a. */
+/** Optional external method artifact reference; artifact resolution is not implemented. */
 public record MethodCoverageReference(String artifact, String sha256)
 {
 	public MethodCoverageReference

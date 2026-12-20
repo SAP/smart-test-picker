@@ -95,7 +95,7 @@ class GradleExplicitPrSelectionTest
 		ShardId shard = new ShardId("one"); Set<ExecutableTestIdentity> tests = Set.of(executable());
 		ExecutableCompleteness completeness = new ExecutableCompleteness(tests, tests, Set.of(shard), Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		TestCoverage coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision), Instant.EPOCH,
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable(), coverage), List.of(), List.of(),
 				completeness, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
 	}

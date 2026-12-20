@@ -70,7 +70,7 @@ class MergeExecutableTargetFragmentsMojoTest {
 		Path file = root.resolve(name + ".json");
 		var coverage = new TestCoverage(Set.of("example.Production"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		var fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		var fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				new CoverageMapRevision("r"), new ShardId("s"), Map.of(identity, coverage), List.of(), List.of(), true);
 		Files.write(file, new ExecutableCoverageFragmentCodec().serialize(fragment)); return file;
 	}
@@ -83,7 +83,7 @@ class MergeExecutableTargetFragmentsMojoTest {
 
 	private static Path emptyFragment(Path root, String name) throws Exception {
 		Path file = root.resolve(name + ".json");
-		var fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		var fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 				new CoverageMapRevision("r"), new ShardId("s"), Map.of(), List.of(), List.of(), false);
 		Files.write(file, new ExecutableCoverageFragmentCodec().serialize(fragment)); return file;
 	}

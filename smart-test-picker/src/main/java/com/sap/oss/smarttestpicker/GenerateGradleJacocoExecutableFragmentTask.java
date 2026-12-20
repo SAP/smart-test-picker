@@ -118,7 +118,7 @@ public abstract class GenerateGradleJacocoExecutableFragmentTask extends Default
 							coverage.coveredClasses().isEmpty() ? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE));
 				} else { complete = false; unmapped.add(new ExecutableUnmappedTest(executable, UnmappedReason.COLLECTION_FAILED)); }
 			}
-			ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+			ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 					new CoverageMapRevision(revision), new ShardId(shardId), mapped, unmapped, setupScopes(mapper, assigned, target), complete);
 			output.getParentFile().mkdirs();
 			Files.write(output.toPath(), new ExecutableCoverageFragmentCodec().serialize(fragment));

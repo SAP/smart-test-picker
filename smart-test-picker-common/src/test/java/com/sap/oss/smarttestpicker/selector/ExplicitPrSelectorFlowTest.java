@@ -108,7 +108,7 @@ class ExplicitPrSelectorFlowTest
 				Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		var coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(r0), Instant.EPOCH,
+		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(r0), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable, coverage), List.of(),
 				List.of(), completeness, new MapStatistics(1, 1, 0, 0, 1, 0),
 				CoverageMapLifecycleState.PUBLISHED, null);
@@ -142,7 +142,7 @@ class ExplicitPrSelectorFlowTest
 				Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		var observedOnlyA = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(r0), Instant.EPOCH,
+		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(r0), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(passed, observedOnlyA),
 				List.of(new ExecutableUnmappedTest(failed, UnmappedReason.FAILED)), List.of(), completeness,
 				new MapStatistics(2, 1, 1, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null);
@@ -285,7 +285,7 @@ class ExplicitPrSelectorFlowTest
 				Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		TestCoverage coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision), Instant.EPOCH,
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable(), coverage), List.of(), List.of(),
 				completeness, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
 	}

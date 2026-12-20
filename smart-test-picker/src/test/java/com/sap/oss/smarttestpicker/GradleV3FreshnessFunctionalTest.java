@@ -78,8 +78,8 @@ class GradleV3FreshnessFunctionalTest {
 
 	@Test void ordinaryTestRemainsUpToDate() throws Exception {
 		Path root = fixture("ordinary", "ASM", "", false);
-		assertEquals(TaskOutcome.SUCCESS, run(root, false, null, "test", "-Dfixture.schema=2").task(":test").getOutcome());
-		assertEquals(TaskOutcome.UP_TO_DATE, run(root, false, null, "test", "-Dfixture.schema=2").task(":test").getOutcome());
+		assertEquals(TaskOutcome.SUCCESS, run(root, false, null, "test", "-Dfixture.schema=3").task(":test").getOutcome());
+		assertEquals(TaskOutcome.UP_TO_DATE, run(root, false, null, "test", "-Dfixture.schema=3").task(":test").getOutcome());
 	}
 
 	@Test void movedHeadIsCheckedEvenWithExistingInventory() throws Exception {

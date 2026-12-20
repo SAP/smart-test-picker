@@ -78,10 +78,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		ext.getShardId().convention(project.getProviders().systemProperty("stp.shardId"));
 		ext.getRuntimeSchemaVersion().convention(project.getProviders().systemProperty("stp.schemaVersion")
 				.map(SmartTestPickerPlugin::coverageSchema).orElse(3));
-		ext.getExecutionTarget().convention(project.getProviders().systemProperty("stp.executionTarget"));
 		ext.getExecutableAssignmentFile().convention(project.getProviders().systemProperty("stp.executableAssignment"));
-		ext.getExecutableInventoryDiscovery().convention(project.getProviders()
-				.systemProperty("stp.executableInventoryDiscovery").map(Boolean::parseBoolean).orElse(false));
 		ext.getMappingTestTasks().convention(java.util.List.of());
 		String mappingScope = System.getProperty("stp.mappingTestTasks");
 		if (mappingScope != null) ext.getMappingTestTasks().set(
@@ -457,42 +454,6 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		});
 	}
 
-	static void applyExplicitExecutionGate(Test smartTest, File resultFile,
-			org.gradle.api.logging.Logger logger)
-	{
-		if (!resultFile.isFile()) return;
-		try
-		{
-			String status = JsonParser.parseString(Files.readString(resultFile.toPath()))
-					.getAsJsonObject().get("status").getAsString();
-			if ("BASE_OUT_OF_DATE".equals(status))
-			{
-				logger.lifecycle("[SmartTestPicker] Explicit PR base is out of date — smartTest skipped");
-				smartTest.onlyIf(t -> false);
-			}
-			else if ("ERROR".equals(status))
-			{
-				throw new GradleException("Explicit PR selection failed; rerun selectTests for details");
-			}
-		}
-		catch (IOException | RuntimeException failure)
-		{
-			if (failure instanceof GradleException gradle) throw gradle;
-			throw new GradleException("Cannot read explicit PR selection result", failure);
-		}
-	}
-
-	static void mirrorExecutionEnvironment(Test source, Test target)
-	{
-		target.setJvmArgs(source.getJvmArgs());
-		target.setMinHeapSize(source.getMinHeapSize());
-		target.setMaxHeapSize(source.getMaxHeapSize());
-		target.setEnableAssertions(source.getEnableAssertions());
-		target.setSystemProperties(source.getSystemProperties());
-		target.setIncludes(source.getIncludes());
-		target.setExcludes(source.getExcludes());
-	}
-
 	private static String pluginVersion() {
 		try (InputStream stream = SmartTestPickerPlugin.class.getResourceAsStream(
 				"/META-INF/smart-test-picker/plugin-version.txt")) {
@@ -507,87 +468,6 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		} catch (IOException e) {
 			throw new IllegalStateException("Cannot read Gradle-controlled STP plugin version", e);
 		}
-	}
-
-	/**
-	 * Applies the authoritative selected-tests.json decision to the smartTest task.
-	 *
-	 * <p>Logic:</p>
-	 * <ul>
-	 *   <li>FULL_SUITE or file missing → no filter, run everything</li>
-	 *   <li>NONE → explicit no-test sentinel</li>
-	 *   <li>SELECTED → conservative class widening of selectedTests only</li>
-	 * </ul>
-	 */
-	static void applySmartTestFilters(Test smartTest, File selectedFile,
-			org.gradle.api.logging.Logger logger)
-	{
-		if (!selectedFile.exists())
-		{
-			logger.lifecycle(
-					"[SmartTestPicker] selected-tests.json not found — running full suite. Run selectTests first.");
-			return;
-		}
-
-		// Parse selected-tests.json
-		SelectionOutput output;
-		try
-		{
-			String json = new String(Files.readAllBytes(selectedFile.toPath()));
-			output = new Gson().fromJson(json, SelectionOutput.class);
-		}
-		catch (IOException | RuntimeException e)
-		{
-			logger.warn("[SmartTestPicker] Failed to read selected-tests.json — running full suite");
-			return;
-		}
-
-		if (output != null && output.getSelectedExecutableTests() != null)
-			throw new GradleException("Executable selection requires runtimeSchemaVersion = 3 and concrete Test targets");
-		if (output == null || !Set.of("SELECTED", "NONE", "FULL_SUITE").contains(output.getStatus())
-				|| "FULL_SUITE".equals(output.getStatus()))
-		{
-			logger.lifecycle("[SmartTestPicker] Full suite required — no filter applied");
-			return;
-		}
-
-		boolean isNone = "NONE".equals(output.getStatus());
-		java.util.List<String> selectedTests = output.getSelectedTests() != null
-				? output.getSelectedTests() : java.util.List.of();
-
-		if (isNone)
-		{
-			logger.lifecycle("[SmartTestPicker] No tests to run (NONE)");
-			smartTest.getFilter().includeTestsMatching("__no_tests_to_run__");
-			smartTest.getFilter().setFailOnNoMatchingTests(false);
-			return;
-		}
-
-		// Apply filters: selected tests + unmapped test classes
-		Set<String> includePatterns = new LinkedHashSet<>();
-
-		for (String test : selectedTests)
-		{
-			int hash = test.indexOf('#');
-			String className = hash > 0 ? test.substring(0, hash) : test;
-			includePatterns.add(className + ".*");
-		}
-
-		if (includePatterns.isEmpty())
-		{
-			logger.lifecycle("[SmartTestPicker] No tests to run");
-			smartTest.getFilter().includeTestsMatching("__no_tests_to_run__");
-			return;
-		}
-
-		for (String pattern : includePatterns)
-		{
-			smartTest.getFilter().includeTestsMatching(pattern);
-		}
-		smartTest.getFilter().setFailOnNoMatchingTests(false);
-
-		logger.lifecycle("[SmartTestPicker] smartTest filter: {} mandatory identities (conservative class widening)",
-				selectedTests.size());
 	}
 
 }

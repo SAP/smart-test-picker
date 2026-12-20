@@ -35,7 +35,7 @@ record AgentConfiguration(Path output, Path fragmentOutput, int schemaVersion, S
 				|| shardId == null || shardId.isBlank())) {
 			throw new IllegalArgumentException("fragmentOutput, revision, and shardId must be supplied together");
 		}
-		if (schemaVersion != com.sap.oss.smarttestpicker.coverage.CoverageMapContract.SCHEMA_V3)
+		if (schemaVersion != com.sap.oss.smarttestpicker.coverage.CoverageMapContract.SCHEMA_VERSION)
 			throw new IllegalArgumentException("Unsupported runtime schema version: " + schemaVersion);
 		if (fragmentOutput != null && executionTarget == null)
 			throw new IllegalArgumentException("Schema-v3 mapping requires an execution target");
@@ -83,7 +83,7 @@ record AgentConfiguration(Path output, Path fragmentOutput, int schemaVersion, S
 			throw new IllegalArgumentException("instrumentation must be on or off");
 		}
 		int schemaVersion;
-		try { schemaVersion = Integer.parseInt(values.getOrDefault("schemaVersion", Integer.toString(com.sap.oss.smarttestpicker.coverage.CoverageMapContract.SCHEMA_V3))); }
+		try { schemaVersion = Integer.parseInt(values.getOrDefault("schemaVersion", Integer.toString(com.sap.oss.smarttestpicker.coverage.CoverageMapContract.SCHEMA_VERSION))); }
 		catch (NumberFormatException invalid) { throw new IllegalArgumentException("schemaVersion must be an integer", invalid); }
 		com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget target = null;
 		if (values.containsKey("executionTarget")) {

@@ -102,7 +102,7 @@ public final class ExecutableCoverageFragmentJoiner
 		}
 		long classEdges = mapped.values().stream().mapToLong(value -> value.coveredClasses().size()).sum();
 		long methodEdges = mapped.values().stream().mapToLong(value -> value.coveredMethods().size()).sum();
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, inventory.revision(), generatedAt, generator,
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, inventory.revision(), generatedAt, generator,
 				mapped, List.copyOf(unmapped.values()), List.copyOf(scopes.values()), completeness,
 				new MapStatistics(inventory.expectedTests().size(), mapped.size(), unmapped.size(), scopes.size(), classEdges, methodEdges),
 				CoverageMapLifecycleState.CANDIDATE, null);

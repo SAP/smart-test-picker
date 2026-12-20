@@ -62,17 +62,11 @@ public abstract class SmartTestPickerExtension
 	/** Optional orchestrated shard ID. Default: {@code stp.shardId}, or the mapping task path. */
 	public abstract Property<String> getShardId();
 
-	/** Runtime fragment schema. Default: {@code stp.schemaVersion}, or {@code 2} when unset. */
+	/** Runtime fragment schema; only 3 is supported. Default: {@code stp.schemaVersion}, or {@code 3} when unset. */
 	public abstract Property<Integer> getRuntimeSchemaVersion();
-
-	/** Canonical adapter-supplied execution target. Default: {@code stp.executionTarget}, otherwise unset. */
-	public abstract Property<String> getExecutionTarget();
 
 	/** Schema-v3 executable shard assignment. Default: {@code stp.executableAssignment}, otherwise unset. */
 	public abstract Property<String> getExecutableAssignmentFile();
-
-	/** Assignment-free schema-v3 inventory discovery. Default: {@code stp.executableInventoryDiscovery}, or {@code false}. */
-	public abstract Property<Boolean> getExecutableInventoryDiscovery();
 
 	/** Fully-qualified Test-task paths in the mapping scope. Default: {@code stp.mappingTestTasks}, or an empty list. */
 	public abstract ListProperty<String> getMappingTestTasks();

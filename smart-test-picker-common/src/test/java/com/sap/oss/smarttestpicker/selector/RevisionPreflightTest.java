@@ -116,7 +116,7 @@ class RevisionPreflightTest
 
 	private static ExecutableCoverageMap map(String revision)
 	{
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision), Instant.EPOCH,
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(), List.of(), List.of(),
 				new ExecutableCompleteness(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of()),
 				new MapStatistics(0, 0, 0, 0, 0, 0), CoverageMapLifecycleState.PUBLISHED, null);

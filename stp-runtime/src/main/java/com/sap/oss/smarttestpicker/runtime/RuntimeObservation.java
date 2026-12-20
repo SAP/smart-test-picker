@@ -10,7 +10,7 @@ import com.sap.oss.smarttestpicker.runtime.model.UnattributedEvent;
 import java.util.List;
 import java.util.Set;
 
-/** Immutable, framework-neutral input to schema-v2 projection. */
+/** Immutable, framework-neutral input to executable coverage projection. */
 public record RuntimeObservation(String runId, String jvmId, List<PhysicalTest> tests,
 		List<SetupObservation> setup, Set<UnattributedEvent> unattributedEvents, Set<SetupDiagnostic> setupDiagnostics) {
 	public RuntimeObservation {

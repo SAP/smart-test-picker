@@ -11,7 +11,7 @@ import java.nio.file.Path;
 
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
-/** Bounded real-JUnit process used by the agent-to-schema-v2 contract test. */
+/** Bounded real-JUnit process used by the agent's executable fragment contract test. */
 public final class AgentCoverageFragmentFixtureMain {
 	private static Path productionJar;
 

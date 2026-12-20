@@ -5,7 +5,7 @@ package com.sap.oss.smarttestpicker.coverage.model;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** Exact JVM method identity used by schema v2. */
+/** Exact JVM method identity used by executable coverage. */
 public record MethodIdentity(String binaryClassName, String methodName, String jvmDescriptor)
 		implements Comparable<MethodIdentity>
 {

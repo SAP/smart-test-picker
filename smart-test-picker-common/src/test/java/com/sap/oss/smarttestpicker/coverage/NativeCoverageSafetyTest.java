@@ -55,7 +55,7 @@ class NativeCoverageSafetyTest
 
 	@Test void contractVersionsHaveOneCoreAuthority()
 	{
-		assertEquals(3, CoverageMapContract.SCHEMA_V3);
+		assertEquals(3, CoverageMapContract.SCHEMA_VERSION);
 		assertEquals(1, ExecutionPlanContract.VERSION);
 	}
 
@@ -111,7 +111,7 @@ class NativeCoverageSafetyTest
 		Map<ExecutableTestIdentity, TestCoverage> tests = Map.of(executable(kotlin), covered("com.foo.Service"),
 				executable(punctuation), covered("com.foo.Other"));
 
-		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("abc123"),
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("abc123"),
 				new ShardId("0"), tests, List.of(), List.of(), true);
 		ExecutableCoverageFragment decodedFragment = new ExecutableCoverageFragmentCodec().deserialize(
 				new ExecutableCoverageFragmentCodec().serialize(fragment));
@@ -289,20 +289,20 @@ class NativeCoverageSafetyTest
 
 	@Test void provisionalFragmentRoundTripsIncludingIncompleteAndUnmapped()
 	{
-		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("abc123"), new ShardId("07"), Map.of(FOO, covered("com.foo.Service")), List.of(new ExecutableUnmappedTest(BAR, UnmappedReason.COLLECTION_FAILED)), List.of(scope("scope-1", Set.of(new TestContainer("com.foo.FooTest"), new TestContainer("com.foo.BarTest")))), false);
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("abc123"), new ShardId("07"), Map.of(FOO, covered("com.foo.Service")), List.of(new ExecutableUnmappedTest(BAR, UnmappedReason.COLLECTION_FAILED)), List.of(scope("scope-1", Set.of(new TestContainer("com.foo.FooTest"), new TestContainer("com.foo.BarTest")))), false);
 		ExecutableCoverageFragment decoded = new ExecutableCoverageFragmentCodec().deserialize(new ExecutableCoverageFragmentCodec().serialize(fragment));
 		assertFalse(decoded.collectionCompleted()); assertEquals(fragment.revision(), decoded.revision()); assertEquals(UnmappedReason.COLLECTION_FAILED, decoded.unmapped().get(0).reason()); assertEquals(2, decoded.setupScopes().get(0).affectedContainers().size());
-		ExecutableCoverageFragment other = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("other"), new ShardId("08"), Map.of(), List.of(), List.of(), true);
+		ExecutableCoverageFragment other = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("other"), new ShardId("08"), Map.of(), List.of(), List.of(), true);
 		assertFalse(fragment.hasSameRevision(other));
 	}
 
 	@Test void fragmentValidatorRejectsMissingBindingOverlapDuplicatesAndMalformedMethods()
 	{
-		ExecutableCoverageFragment missing = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, null, null, Map.of(), List.of(), List.of(), false);
+		ExecutableCoverageFragment missing = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, null, null, Map.of(), List.of(), List.of(), false);
 		assertTrue(ExecutableCoverageMapValidator.validate(missing).has(ValidationCode.MISSING_REVISION));
 		assertTrue(ExecutableCoverageMapValidator.validate(missing).has(ValidationCode.MISSING_SHARD_ID));
 
-		ExecutableCoverageFragment overlap = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("r"), new ShardId("s"),
+		ExecutableCoverageFragment overlap = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("r"), new ShardId("s"),
 				Map.of(FOO, covered("com.foo.Service")), List.of(new ExecutableUnmappedTest(FOO, UnmappedReason.COLLECTION_FAILED),
 				new ExecutableUnmappedTest(FOO, UnmappedReason.COLLECTION_FAILED)), List.of(), false);
 		assertTrue(ExecutableCoverageMapValidator.validate(overlap).has(ValidationCode.TEST_MAPPED_AND_UNMAPPED));
@@ -336,11 +336,11 @@ class NativeCoverageSafetyTest
 		Set<ExecutableTestIdentity> reported = new java.util.HashSet<>(tests.keySet()); unmapped.forEach(value -> reported.add(value.test()));
 		ExecutableCompleteness completeness = ExecutableCompleteness.from(expectation(reported, Set.of(new ShardId("01"))),
 				new ExecutableCollectionSummary(reported, List.of(new ShardId("01")), Set.of()));
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("abc123"), Instant.parse("2026-08-30T10:00:00Z"), new GeneratorProvenance("0.2.0", "0.1.0", "0.8.15", "17"), tests, unmapped, scopes, completeness, new MapStatistics(reported.size(), tests.size(), unmapped.size(), scopes.size(), 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("abc123"), Instant.parse("2026-08-30T10:00:00Z"), new GeneratorProvenance("0.2.0", "0.1.0", "0.8.15", "17"), tests, unmapped, scopes, completeness, new MapStatistics(reported.size(), tests.size(), unmapped.size(), scopes.size(), 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
 	}
 	private static ExecutableCoverageMap withCompleteness(ExecutableCompleteness value)
 	{
-		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision("abc123"), Instant.parse("2026-08-30T10:00:00Z"), new GeneratorProvenance("0.2.0", "0.1.0", "0.8.15", "17"), Map.of(FOO, covered("com.foo.Service")), List.of(), List.of(), value, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision("abc123"), Instant.parse("2026-08-30T10:00:00Z"), new GeneratorProvenance("0.2.0", "0.1.0", "0.8.15", "17"), Map.of(FOO, covered("com.foo.Service")), List.of(), List.of(), value, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
 	}
 	private static ExecutableCollectionExpectation expectation(Set<ExecutableTestIdentity> tests, Set<ShardId> shards)
 	{
