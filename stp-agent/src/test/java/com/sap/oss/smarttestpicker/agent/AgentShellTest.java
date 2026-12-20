@@ -41,6 +41,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AgentShellTest {
+	@Test void defaultsToExecutableSchemaWithoutRequiringDiagnosticTarget() {
+		assertEquals(3, AgentConfiguration.parse(null).schemaVersion());
+		assertNull(AgentConfiguration.parse(null).executionTarget());
+		var bound = AgentConfiguration.parse("fragmentOutput=f;revision=r;shardId=s;executionTarget=maven:.");
+		assertEquals(3, bound.schemaVersion());
+		assertEquals("maven:.", bound.executionTarget().toString());
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"1", "2", "4", "invalid"})
+	void rejectsUnsupportedCoverageSchemaEvenForDiagnosticOnlyUse(String schema) {
+		var failure = assertThrows(IllegalArgumentException.class,
+				() -> AgentConfiguration.parse("schemaVersion=" + schema));
+		assertTrue(failure.getMessage().contains("schema"), failure.getMessage());
+	}
+
 	@TempDir
 	Path temporaryDirectory;
 
