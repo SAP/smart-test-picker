@@ -79,6 +79,27 @@ class NativeInventoryBoundaryIntegrationTest {
         assertFalse(Files.exists(root.resolve("target/head-test-inventory.json")));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"generate-reports", "generate-coverage-fragment",
+            "generate-reactor-head-test-inventory", "aggregate-reactor-coverage-fragment"})
+    void malformedCoverageSchemaIsRejectedByTheActualGoalBinding(String goal) throws Exception {
+        Path root = fixture("schema-v3-reactor");
+        Path fragment = root.resolve("target/rejected-fragment.json");
+        for (String schema : List.of("invalid", "3.5")) {
+            var result = maven(root, GOAL.replace("generate-reactor-head-test-inventory", goal),
+                    "-DsmartTestPicker.schemaVersion=" + schema, "-DsmartTestPicker.coverageCollector=ASM",
+                    "-DsmartTestPicker.fragmentOutput=" + fragment,
+                    "-DsmartTestPicker.evidenceOutput=" + root.resolve("target/rejected-evidence.json"));
+            assertNotEquals(0, result.exitCode(), result.output());
+            assertTrue(result.output().contains(goal), result.output());
+            assertTrue(result.output().contains("schemaVersion"), result.output());
+            assertTrue(result.output().contains(schema), result.output());
+            assertFalse(Files.exists(fragment));
+            assertFalse(Files.exists(inventory(root)));
+            assertNoExecution(root);
+        }
+    }
+
     private Path fixture(String name) throws Exception {
         Path root = copyFixture(name, temporary.resolve(name));
         Path pom = root.resolve("pom.xml");
