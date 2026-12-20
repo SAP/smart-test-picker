@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
-import com.sap.oss.smarttestpicker.coverage.model.Completeness;
-import com.sap.oss.smarttestpicker.coverage.model.CoverageMap;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableCompleteness;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageMap;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapLifecycleState;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapRevision;
 import com.sap.oss.smarttestpicker.coverage.model.GeneratorProvenance;
@@ -101,8 +101,7 @@ class RevisionPreflightTest
 	private static RevisionPreflightResult evaluate(Repo repo, String map, String integration, String base,
 			String head, int maxDistance)
 	{
-		return new RevisionPreflight().evaluate(repo.root.toFile(),
-				new RevisionPreflightRequest(map(map), integration, base, head, maxDistance));
+		return new RevisionPreflight().evaluateExecutable(repo.root.toFile(), map(map), integration, base, head, maxDistance);
 	}
 
 	private Repo repo() throws Exception
@@ -115,11 +114,11 @@ class RevisionPreflightTest
 		Repo repo = new Repo(root); repo.commit("initial"); return repo;
 	}
 
-	private static CoverageMap map(String revision)
+	private static ExecutableCoverageMap map(String revision)
 	{
-		return new CoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(), List.of(), List.of(),
-				new Completeness(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of()),
+				new ExecutableCompleteness(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of()),
 				new MapStatistics(0, 0, 0, 0, 0, 0), CoverageMapLifecycleState.PUBLISHED, null);
 	}
 

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.*;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec;
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 import com.sap.oss.smarttestpicker.selector.*;
 
 /** Adapter contract: Gradle delegates explicit decisions unchanged to common core. */
@@ -31,7 +31,7 @@ class GradleExplicitPrSelectionTest
 		assertEquals("NONE", output(select(repo, r1, r1, r1, r2, r2, 10)).getStatus());
 		ExplicitPrSelectionResult stale = select(repo, r0, r1, r1, r2, r2, 10);
 		assertEquals("SELECTED", output(stale).getStatus());
-		assertEquals(Set.of("com.example.Service", "com.example.PullRequest"), stale.context().orElseThrow().changedClasses());
+		assertEquals(Set.of("com.example.Service", "com.example.PullRequest"), stale.executableContext().orElseThrow().changedClasses());
 	}
 
 	@Test void staleAndDivergentHeadsAreBaseOutOfDate() throws Exception
@@ -53,13 +53,20 @@ class GradleExplicitPrSelectionTest
 	{
 		Repo repo = repo(); String r1 = repo.head(); repo.commitText("head", "R2"); String r2 = repo.head();
 		assertMismatch(select(repo, r1, r1, r1, r2, r1, 10));
-		assertMismatch(select(repo, r1, r1, r1, r2, null, 10));
+		var missing = select(repo, r1, r1, r1, r2, null, 10);
+		assertEquals(ExplicitPrSelectionStatus.ERROR, missing.status());
+		assertTrue(missing.reason().contains("inventory revision is missing"), missing.reason());
+		assertTrue(missing.output().isEmpty());
 	}
 
-	@Test void localModeGateRequiresNoExplicitRevision()
-	{
-		assertFalse(GradleExplicitPrSelection.requested(null, null, null));
-		assertTrue(GradleExplicitPrSelection.requested("a", null, null));
+	@Test void explicitSelectionRequiresEveryFrozenRevision() throws Exception {
+		Repo repo = repo(); String head = repo.head();
+		for (int supplied = 0; supplied < 7; supplied++) {
+			var invalid = select(repo, head, (supplied & 1) == 0 ? null : head,
+					(supplied & 2) == 0 ? null : head, (supplied & 4) == 0 ? null : head, head, 10);
+			assertEquals(ExplicitPrSelectionStatus.ERROR, invalid.status());
+			assertTrue(invalid.output().isEmpty());
+		}
 	}
 	private void assertMismatch(ExplicitPrSelectionResult result)
 	{
@@ -75,22 +82,25 @@ class GradleExplicitPrSelectionTest
 			String head, String inventoryRevision, int distance) throws Exception
 	{
 		Path map = temporary.resolve("map-" + System.nanoTime() + ".json");
-		Files.write(map, new CoverageMapCodec().serialize(map(mapRevision)));
+		new ExecutableCoverageMapCodec().write(map(mapRevision), map);
 		Path inventory = temporary.resolve("inventory-" + System.nanoTime() + ".json");
-		HeadTestInventory value = inventoryRevision == null ? HeadTestInventory.from(List.of(TEST))
-				: HeadTestInventory.atRevision(inventoryRevision, List.of(TEST));
-		new HeadTestInventoryCodec().write(inventory.toFile(), value);
+		if (inventoryRevision == null) Files.writeString(inventory, "{\"version\":1,\"tests\":[]}");
+		else new ExecutableHeadTestInventoryCodec().write(inventory.toFile(),
+				ExecutableHeadTestInventory.atRevision(inventoryRevision, List.of(executable())));
 		return GradleExplicitPrSelection.select(map.toFile(), inventory.toFile(), repo.root.toFile(), integration,
 				base, head, distance, List.of());
 	}
-	private static CoverageMap map(String revision)
+	private static ExecutableCoverageMap map(String revision)
 	{
-		ShardId shard = new ShardId("one"); Set<TestIdentity> tests = Set.of(TEST);
-		Completeness completeness = new Completeness(tests, tests, Set.of(shard), Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
+		ShardId shard = new ShardId("one"); Set<ExecutableTestIdentity> tests = Set.of(executable());
+		ExecutableCompleteness completeness = new ExecutableCompleteness(tests, tests, Set.of(shard), Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		TestCoverage coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
-		return new CoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
-				new GeneratorProvenance("test", "test", "test", "17"), Map.of(TEST, coverage), List.of(), List.of(),
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(revision), Instant.EPOCH,
+				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable(), coverage), List.of(), List.of(),
 				completeness, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
+	}
+	private static ExecutableTestIdentity executable() {
+		return new ExecutableTestIdentity(ExecutionTarget.parse("gradle::test"), TEST);
 	}
 	private Repo repo() throws Exception
 	{
