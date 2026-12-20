@@ -430,7 +430,7 @@ class GradleCollectorBackendFunctionalTest {
 			    }
 			}
 			""");
-		if (jacoco) {
+		{
 			git(project, "init", "-q");
 			git(project, "config", "commit.gpgsign", "false");
 			git(project, "config", "tag.gpgsign", "false");
