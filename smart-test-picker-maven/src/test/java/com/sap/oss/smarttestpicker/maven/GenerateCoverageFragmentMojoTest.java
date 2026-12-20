@@ -30,6 +30,52 @@ import com.google.gson.JsonParser;
 
 class GenerateCoverageFragmentMojoTest
 {
+	@Test void executableJacocoFinalizationDoesNotLoadLogicalFragments(@TempDir Path temp) throws Exception {
+		Path exec = Files.createDirectories(temp.resolve("exec"));
+		Path reports = Files.createDirectories(temp.resolve("reports"));
+		writeIdentity(exec.resolve("session_native.identity"), "example.Tests", "works", "", "PASS");
+		Files.write(exec.resolve("session_native.exec"), new byte[] {1});
+		Files.writeString(reports.resolve("session_native.status"), "COVERED\n");
+		Path xml = Path.of(getClass().getClassLoader().getResource("schema-v2-covered.xml").toURI());
+		Files.copy(xml, reports.resolve("session_native.xml"));
+		Files.writeString(exec.resolve("session_setup_native.setup"), "container=example.Tests\n");
+		Files.writeString(reports.resolve("session_setup_native.status"), "COVERED\n");
+		Files.copy(xml, reports.resolve("session_setup_native.xml"));
+		Path output = temp.resolve("fragment.json");
+		try (var loader = new java.net.URLClassLoader(new java.net.URL[] {
+				GenerateCoverageFragmentMojo.class.getProtectionDomain().getCodeSource().getLocation(),
+				com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment.class.getProtectionDomain().getCodeSource().getLocation()},
+				getClass().getClassLoader()) {
+			@Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+				if (name.equals("com.sap.oss.smarttestpicker.coverage.model.CoverageFragment"))
+					throw new ClassNotFoundException("Retired logical fragment is unavailable");
+				if (!name.startsWith("com.sap.oss.smarttestpicker.")) return super.loadClass(name, resolve);
+				synchronized (getClassLoadingLock(name)) {
+					Class<?> type = findLoadedClass(name);
+					if (type == null) {
+						try { type = findClass(name); }
+						catch (ClassNotFoundException absent) { return super.loadClass(name, resolve); }
+					}
+					if (resolve) resolveClass(type);
+					return type;
+				}
+			}
+		}) {
+			var mojo = loader.loadClass(GenerateCoverageFragmentMojo.class.getName()).getConstructor().newInstance();
+			set(mojo, "execDir", exec.toFile()); set(mojo, "reportsDir", reports.toFile());
+			set(mojo, "fragmentOutput", output.toFile()); set(mojo, "revision", "revision"); set(mojo, "shardId", "one");
+			set(mojo, "schemaVersion", 3); set(mojo, "executionTarget", "maven:module-a"); set(mojo, "coverageCollector", "JACOCO");
+			((org.apache.maven.plugin.Mojo) mojo).execute();
+		}
+		var fragment = new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec()
+				.deserialize(Files.readAllBytes(output));
+		assertEquals(Set.of(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity.parse("maven:module-a::example.Tests#works")),
+				fragment.tests().keySet());
+		assertFalse(fragment.tests().values().iterator().next().coveredMethods().isEmpty());
+		assertEquals(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("maven:module-a"), fragment.setupScopes().get(0).owner());
+		assertTrue(fragment.collectionCompleted());
+	}
+
 	@Test void discoversEncodedSessionDirectly(@TempDir Path temp) throws Exception
 	{
 		Path exec = Files.createDirectories(temp.resolve("jacoco"));
