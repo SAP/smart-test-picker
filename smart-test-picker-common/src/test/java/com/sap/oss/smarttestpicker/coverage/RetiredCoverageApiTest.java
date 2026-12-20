@@ -7,6 +7,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RetiredCoverageApiTest {
+    @org.junit.jupiter.api.Test void collectorCapabilitiesExposeOnlySupportedOutputProperties() {
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("classCoverage", "exactMethodCoverage",
+                "setupScopes", "descriptorAwareMethods"), java.util.Arrays.stream(
+                com.sap.oss.smarttestpicker.CollectorCapabilities.class.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).toList());
+    }
     @ParameterizedTest
     @ValueSource(strings = {
             "coverage.model.CoverageMap", "coverage.model.CoverageFragment", "coverage.model.UnmappedTest",
