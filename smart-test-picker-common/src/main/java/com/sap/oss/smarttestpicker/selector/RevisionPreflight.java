@@ -4,29 +4,10 @@ package com.sap.oss.smarttestpicker.selector;
 
 import java.io.File;
 
-import com.sap.oss.smarttestpicker.coverage.validation.CoverageMapValidator;
-import com.sap.oss.smarttestpicker.coverage.validation.ValidationResult;
 
 /** Build-tool-neutral, read-only eligibility preflight for explicit PR commits. */
 public final class RevisionPreflight
 {
-	public RevisionPreflightResult evaluate(File projectDir, RevisionPreflightRequest request)
-	{
-		if (projectDir == null || !projectDir.isDirectory()) return error("Git project directory unavailable");
-		if (request == null) return error("Revision preflight request is missing");
-		if (request.maxCommitDistance() < 0) return error("maxCommitDistance must not be negative");
-		try
-		{
-			if (request.coverageMap() == null) return error("Validated schema-v2 coverage map is missing");
-			ValidationResult validation = CoverageMapValidator.validate(request.coverageMap());
-			if (!validation.isValid())
-				return error("Coverage map validation failed: " + validation.errors().get(0).message());
-			return evaluateRevisions(projectDir, request.mapRevision(), request.integrationRevision(),
-					request.prBaseRevision(), request.prHeadRevision(), request.maxCommitDistance());
-		}
-		catch (RuntimeException e) { return error("Invalid revision input: " + safeMessage(e)); }
-	}
-
 	/** Validate native executable input before applying the shared frozen-revision policy. */
 	public RevisionPreflightResult evaluateExecutable(File projectDir,
 			com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageMap map,

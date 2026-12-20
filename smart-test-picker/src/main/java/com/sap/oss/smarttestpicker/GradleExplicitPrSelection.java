@@ -7,7 +7,6 @@ import java.util.List;
 
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectorFlow;
-import com.sap.oss.smarttestpicker.selector.SelectionContext;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 
 /** Testable thin Gradle delegation boundary; revision policy remains in common core. */
@@ -29,15 +28,12 @@ final class GradleExplicitPrSelection
 	static Report report(ExplicitPrSelectionResult result)
 	{
 		SelectionOutput output = result.output().orElse(null);
-		SelectionContext context = result.context().orElse(null);
 		if (result.executableContext().isPresent()) {
 			var value = result.executableContext().orElseThrow();
 			return new Report(result.status().name(), result.reason(), output, value.map().revision().value(),
 					value.headRevision(), value.changedPaths(), value.changedClasses());
 		}
-		return new Report(result.status().name(), result.reason(), output,
-				context == null ? null : context.revision().value(), context == null ? null : context.headRevision(),
-				context == null ? null : context.changedPaths(), context == null ? null : context.changedClasses());
+		return new Report(result.status().name(), result.reason(), output, null, null, null, null);
 	}
 
 	record Report(String status, String reason, SelectionOutput selectionOutput, String mapRevision,
