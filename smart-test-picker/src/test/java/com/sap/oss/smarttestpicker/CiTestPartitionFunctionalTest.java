@@ -43,6 +43,19 @@ class CiTestPartitionFunctionalTest {
         assertTrue(release.contains("uses: ./.github/workflows/ci.yml"));
     }
 
+    @Test void releaseVerificationAndStagingRequireManualDispatchOnMain() throws Exception {
+        Path source = Path.of(System.getProperty("stp.test.source.root"));
+        String release = Files.readString(source.resolve(".github/workflows/release.yml"));
+        assertTrue(release.contains("  workflow_dispatch:"));
+        assertFalse(release.contains("  push:"));
+        assertFalse(release.contains("  pull_request:"));
+        for (String job : List.of("verify", "stage")) {
+            assertTrue(release.contains("  " + job + ":\n"
+                    + "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n"),
+                    job + " must not run outside a manual dispatch on main");
+        }
+    }
+
     @Test void partitionsExecuteEveryTestExactlyOnceAndKeepNonMatrixCases() throws Exception {
         fixture();
         Set<String> all = reported(run("test"));

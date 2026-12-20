@@ -21,6 +21,8 @@ Every PR update repeats the tests; merging first is not necessary.
 Dependency and compilation caches are enabled, but CI test tasks are never
 UP-TO-DATE or FROM-CACHE. The release workflow is manual-only and calls the same
 CI workflow before staging, so a PR no longer runs two copies of the full suite.
+Release verification and staging run only for a manual dispatch on `main`;
+selecting another branch skips both jobs.
 The existing `build (17)` and `build (21)` checks require every partition and both
 artifact builds to succeed. Cancelling an obsolete PR run does not cancel a
 manual release upload.
