@@ -3,7 +3,6 @@
 package com.sap.oss.smarttestpicker;
 
 import java.io.File;
-import java.io.Serializable;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
@@ -14,13 +13,9 @@ import com.google.gson.Gson;
 import com.sap.oss.smarttestpicker.coverage.model.BuildTool;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
-import com.sap.oss.smarttestpicker.selector.MethodNameAssignment;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
-import com.sap.oss.smarttestpicker.selector.WorkspaceRevisionVerifier;
-import org.gradle.api.Action;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
-import org.gradle.api.Task;
 import org.gradle.api.tasks.testing.Test;
 
 /** Routes a common-core decision to real Test tasks without expanding logical names. */
@@ -75,9 +70,12 @@ final class GradleSelectedTests {
         boolean full = "FULL_SUITE".equals(output.getStatus());
         if (!Set.of("FULL_SUITE", "SELECTED", "NONE").contains(output.getStatus()))
             throw new GradleException("Unsafe selection status: " + output.getStatus());
-        var validation = root.getTasks().register("validateGradleSelectedTests", task -> {
+        var validation = root.getTasks().register("validateGradleSelectedTests", ValidateGradleSelectedTestsTask.class, task -> {
             task.setDescription("Validates selected executable identities against the original Test selections");
-            task.doLast(new Validate(root.getProjectDir(), head, selections, chosen));
+            task.getWorkspace().set(root.getLayout().getProjectDirectory());
+            task.getHeadRevision().set(head);
+            task.getSelections().addAll(selections.values());
+            task.getSelectedIdentities().set(output.getSelectedExecutableTests());
         });
         for (Test target : targets) validation.configure(task -> task.dependsOn(target.getTestClassesDirs()));
         root.getTasks().named("smartTest", Test.class, coordinator -> {
@@ -91,23 +89,11 @@ final class GradleSelectedTests {
                     continue;
                 }
                 if (!full) GradleExecutableAssignmentRouter.configureFilter(target, tests);
+                target.getInputs().property("stp.selectedHeadRevision", head);
                 target.dependsOn(validation);
                 coordinator.dependsOn(target);
             }
         });
     }
 
-    private record Validate(File workspace, String head, Map<String, GradleTestSelection> selections,
-                            Map<String, Set<TestIdentity>> chosen) implements Action<Task>, Serializable {
-        @Override public void execute(Task ignored) {
-            WorkspaceRevisionVerifier.requireHead(workspace, head);
-            for (var entry : chosen.entrySet()) {
-                var effective = selections.get(entry.getKey()).discover();
-                var outside = new TreeSet<>(entry.getValue()); outside.removeAll(effective);
-                if (!outside.isEmpty()) throw new GradleException("Selected tests outside effective selection for "
-                        + entry.getKey() + ": " + outside);
-                MethodNameAssignment.requireCompleteOverloads(entry.getKey(), entry.getValue(), effective);
-            }
-        }
-    }
 }

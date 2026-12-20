@@ -19,6 +19,11 @@ keeps execution targets through coverage, setup, new-test and unmapped decisions
 inventory must match the frozen PR head. The logical selected-tests list is a compatibility view of
 the final executable decision, never an input for reconstructing targets. The compatibility map
 loader remains available for publication validation and diagnostics, not native v3 selection.
+Both CLI publication modes support multiple execution targets from the same build tool, without a
+wire-format change. Single-target summaries retain `executionTarget`; multi-target summaries instead
+contain sorted `executionTargets`. Cross-build-tool maps are not supported.
+Native Gradle selection and execution support strict configuration-cache storage and reuse;
+the production workflow regression runs on Gradle 8.14 with consecutive frozen PR heads.
 
 The supported Java baseline is 17; all modules use the Java 17 API boundary even when built on a newer JDK.
 Gradle inventory/mapping accepts 8.0 to below 10.0, with differentials on 8.14, 9.5.1, 9.7.1 and 9.9.1.

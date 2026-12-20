@@ -273,7 +273,7 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `cli:generate-report:--xml-dir` | unset | Per-test JaCoCo XML reports directory (for source coverage pages) | legacy |
 | `cli:generate-report:-h` | false | Picocli standard help/version option. | legacy |
 | `cli:generate-report:-V` | false | Picocli standard help/version option. | legacy |
-| `cli:join-fragments` | not applicable | Joins one execution target's complete v3 shards, verifies and atomically publishes a gzip map. | 3 |
+| `cli:join-fragments` | not applicable | Joins complete v3 shards for one or more execution targets of the same build tool, verifies and atomically publishes a gzip map. | 3 |
 | `cli:join-fragments:--assignments-dir` | unset | Directory containing one executable assignment file per shard | 3 |
 | `cli:join-fragments:--dir` | unset | Directory of paired fragment-NAME.json and tests-NAME.json files; NAME must match within each pair. | 3 |
 | `cli:join-fragments:--expected-shards` | unset | Positive number of shard pairs required with --dir | 3 |

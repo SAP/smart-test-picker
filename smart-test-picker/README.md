@@ -26,6 +26,13 @@ Executable results cannot be consumed by that legacy filter path: keep
 The root coordinates v3 selection even when the plugin is also applied to subprojects;
 their legacy `selectTests` and synthetic `smartTest` tasks are disabled for that invocation.
 
+Both invocations support `--configuration-cache --configuration-cache-problems=fail`, including
+reuse after a new frozen PR head. The map and inventory are tracked file inputs, so replacing either
+at the same path does not reuse an old selection. A selection error removes the previous decision.
+Execution revalidates the checked-out head and original target membership on cache hits, and binds
+each selected Test task to the requested head. Ordinary Gradle test up-to-date behavior still applies
+within an unchanged head; use `--rerun-tasks --no-build-cache` to require test bodies to run again.
+
 ## Plugin Coordinates
 
 ```groovy
