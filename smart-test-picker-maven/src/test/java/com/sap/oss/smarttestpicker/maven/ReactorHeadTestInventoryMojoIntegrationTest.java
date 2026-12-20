@@ -39,6 +39,22 @@ import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.google.gson.JsonParser;
 
 class ReactorHeadTestInventoryMojoIntegrationTest {
+    @ParameterizedTest @ValueSource(strings = {"1", "2", "4", "invalid"})
+    void preparationCannotOverrideUnsupportedSchema(String schema, @TempDir Path temp) throws Exception {
+        Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor"));
+        String revision = initializeGit(fixture);
+        Path assignment = fixture.resolve("assignment.json");
+        Files.writeString(assignment, executableAssignmentAtRevision(revision, "maven:module-a::a.ATests#first"));
+        Path fragment = fixture.resolve("target/fragment.json");
+        Result run = maven(fixture, PLUGIN + "prepare-reactor-executable-mapping", "test",
+                "-DsmartTestPicker.schemaVersion=" + schema, "-DsmartTestPicker.revision=" + revision,
+                "-DsmartTestPicker.testsFile=" + assignment, "-DsmartTestPicker.fragmentOutput=" + fragment);
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertTrue(run.output().contains("schema") && run.output().contains(schema), run.output());
+        assertFalse(Files.exists(fragment));
+        assertFalse(Files.exists(fixture.resolve("module-a/target/surefire-reports")), run.output());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SkipDisabledClassTest", "SkipAbortedClassTest", "SkipRepeatedTest", "SkipFactoryTest"})
     void jacocoSkippedContainersAccountForEveryInventoriedIdentity(String scenario, @TempDir Path temp) throws Exception {
