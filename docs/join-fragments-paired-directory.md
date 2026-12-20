@@ -39,11 +39,19 @@ are skipped, with one diagnostic line per file on stderr; they do not affect the
 pair count or JSON summary. Any other non-matching file is an error, as are subdirectories.
 Malformed JSON is rejected through the existing production codecs and names its file.
 
-Within each pair, revision and shard ID must match. Across pairs, all revisions and execution targets
-must agree. Targets are checked on assigned, mapped and unmapped identities and setup-scope owners.
+Within each pair, revision and shard ID must match. Across pairs, all revisions and build tools
+must agree, but execution targets may differ. Multiple Maven targets or Gradle tasks are supported
+within a shard or across shards. Every mapped, unmapped or skipped occurrence must belong to its
+own shard's assignment. Each setup owner must be among that shard's assigned targets, not merely
+present elsewhere in the inventory. Scopes retain their owner and affected containers; identical
+scope IDs with distinct legitimate owners are supported.
 Duplicate shard IDs under different filenames and duplicate ownership of an identity fail. The head
 inventory is the union of the lists, and the lists themselves are the plan assignments; the existing
 joiner checks their exact partition. No separate head inventory or assignment directory is required.
+
+Single-target summaries keep the `executionTarget` string. Multi-target summaries omit it and use
+a sorted, unique `executionTargets` array, including targets with only skipped or unmapped tests.
+All other summary field types and the coverage-map wire format remain unchanged.
 
 The union must contain an execution target: an entirely empty set of test lists is rejected, just as
 the separate-input mode rejects an empty authoritative inventory. An empty shard can participate
@@ -100,7 +108,7 @@ Coverage includes:
   preserving a previous map and cleaning its staging file.
 
 The mandatory-selection regression uses a real temporary Git repository, writes and re-reads the
-published map, and calls **`ExplicitPrSelectorFlow.select`**, not just its loader. With an empty
+published map, and calls **`ExplicitPrSelectorFlow.selectExecutable`**, not just its loader. With an empty
 source-code diff and a head inventory of three tests, exactly the assigned-but-unreported test is
 selected, with `ASSIGNED_NOT_REPORTED` in the selection output. The two healthy tests are not selected.
 The original fragment's bytes are also asserted unchanged.

@@ -9,8 +9,16 @@ Use the [root workflow](../README.md), [configuration reference](configuration-r
 Gradle and Maven support executable schema-v3 inventory, target assignments, collection and shard
 aggregation. Inventory follows the build's effective JUnit Platform selection. Mapping checks that
 assignments only narrow that selection and rejects a partial set of overloads sharing a method name.
-The CLI joins complete shards for one execution target and loads the published map for explicit PR
-selection. It does not discover tests or produce shard plans.
+The CLI joins complete shards for one or more execution targets of the same build tool and loads
+the published map for explicit PR selection. Ownership is checked against each reporting shard's
+assignment, including setup scopes. It does not discover tests or produce shard plans.
+CLI, Maven and Gradle explicit PR selection share the native executable selector. Target identity
+is retained through the decision and execution filters: a namesake in another module or Test task
+is not selected implicitly. New executable occurrences are mandatory even when their logical
+name already exists. The logical selected-tests list is a compatibility view only.
+Native Gradle `selectTests` and `smartTest` run as separate invocations with strict configuration
+caching. Selection reads current file inputs; execution validates the frozen head and effective
+target membership again. Configuration-cache hits do not bypass those checks.
 
 ASM is the schema-v3 default on both tools; Maven schema-v1/v2 defaults to JaCoCo. Both prepared ASM paths derive their
 production scope, enforce code-source boundaries, and reject zero instrumentation. An otherwise

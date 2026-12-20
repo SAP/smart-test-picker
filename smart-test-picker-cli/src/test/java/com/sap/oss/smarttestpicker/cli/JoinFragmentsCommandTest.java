@@ -136,24 +136,24 @@ class JoinFragmentsCommandTest
 		assertFalse(Files.exists(output));
 	}
 
-	@Test void conflictingFragmentTargetsNameBothFiles() throws Exception
+	@Test void foreignFragmentIdentityNamesReportingFile() throws Exception
 	{
 		var other = new ExecutableTestIdentity(ExecutionTarget.parse("ant:other"), test(2).test());
 		writeFragment(2, new ExecutableCoverageFragment(3, REVISION, shard(2), Map.of(other, coverage(2)), List.of(), List.of(), true));
-		assertFailure(run(command()), "Conflicting execution targets", fragmentPath(1).toString(), fragmentPath(2).toString());
+		assertFailure(run(command()), "unexpected", other.toString(), fragmentPath(2).toString());
 	}
 
 	@Test void assignmentTargetMismatchNamesInventoryAndAssignment() throws Exception
 	{
 		writeAssignment(2, REVISION, Set.of(new ExecutableTestIdentity(ExecutionTarget.parse("ant:other"), test(2).test())));
-		assertFailure(run(command()), "Conflicting execution targets", inventory.toString(), assignmentPath(2).toString());
+		assertFailure(run(command()), "outside inventory", inventory.toString(), assignmentPath(2).toString());
 	}
 
-	@Test void mixedInventoryTargetsAreRejected() throws Exception
+	@Test void assignmentsOutsideMultiTargetInventoryAreRejected() throws Exception
 	{
 		new ExecutableHeadTestInventoryCodec().write(inventory.toFile(), ExecutableHeadTestInventory.atRevision(REVISION.value(),
 				Set.of(test(1), new ExecutableTestIdentity(ExecutionTarget.parse("ant:other"), test(2).test()))));
-		assertFailure(run(command()), "Conflicting execution targets", inventory.toString());
+		assertFailure(run(command()), "outside inventory", inventory.toString());
 	}
 
 	@Test void setupScopeTargetCannotEscapeTargetCheck() throws Exception
@@ -161,7 +161,7 @@ class JoinFragmentsCommandTest
 		SetupScope scope = new SetupScope("setup", SetupScopeType.CONTAINER, Set.of("example.SetupOnly"),
 				Set.of(new TestContainer("example.Test1")), ExecutionTarget.parse("ant:other"));
 		writeFragment(1, new ExecutableCoverageFragment(3, REVISION, shard(1), Map.of(test(1), coverage(1)), List.of(), List.of(scope), true));
-		assertFailure(run(command()), "Conflicting execution targets", fragmentPath(1).toString());
+		assertFailure(run(command()), "Setup owner", "ant:other", fragmentPath(1).toString());
 	}
 
 	@Test void fragmentRevisionMismatchNamesBothInputs() throws Exception
@@ -259,7 +259,7 @@ class JoinFragmentsCommandTest
 	@Test void unmappedTargetCannotEscapeTargetCheck() throws Exception
 	{
 		writeFragment(2, unmapped(2, UnmappedReason.FAILED, ExecutionTarget.parse("ant:other")));
-		assertFailure(run(command()), "Conflicting execution targets", fragmentPath(2).toString());
+		assertFailure(run(command()), "unexpected", fragmentPath(2).toString());
 	}
 
 	@Test void incompleteCollectionRemainsRejected() throws Exception

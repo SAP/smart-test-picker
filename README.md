@@ -10,6 +10,9 @@ coverage describes the observed executions, not every possible path through the 
 The schema-v3 workflow keeps build execution targets separate: inventory, assignment, mapping,
 aggregation, join and selection. A fragment is one shard's collection result; the published map is
 the validated join of the planned shards. Maps use a compact streaming gzip representation.
+Both CLI join modes publish one map containing multiple Maven execution targets or multiple Gradle
+Test tasks from the same build tool. Shard-local identity and setup ownership are checked before
+publication; equal logical test names in different targets remain separate occurrences.
 
 ## Requirements and boundaries
 
@@ -172,8 +175,8 @@ java -jar "$STP_CLI" join-fragments --dir stp-run/shards --expected-shards 1 \
   --output stp-run/coverage-map.json.gz
 ```
 
-Joining supports **one execution target per invocation**. Different Gradle tasks or Maven
-execution targets must not be mixed in this CLI command. Missing whole fragments, contradictory
+Joining supports **multiple execution targets of the same build tool per invocation**. Different
+Gradle tasks or Maven execution targets retain their own test and setup ownership. Missing whole fragments, contradictory
 assignments and incomplete fragments reject publication; an existing output is left untouched.
 Paired-directory joining accounts assigned-but-unreported identities as `ASSIGNED_NOT_REPORTED`.
 It skips dot-prefixed files with a log entry, but rejects other stray files.

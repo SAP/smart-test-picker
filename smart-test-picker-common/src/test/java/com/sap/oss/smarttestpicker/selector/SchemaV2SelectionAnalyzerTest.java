@@ -223,7 +223,7 @@ class SchemaV2SelectionAnalyzerTest
 				HeadTestInventory.from(List.of(OLD, OVERLOAD)), 10, List.of());
 		assertFalse(result.isRunAll(), result.reason());
 		assertTrue(result.context().orElseThrow().newTests().isEmpty());
-		assertTrue(new SchemaV2TestSelector().select(result).getSelectedTests().isEmpty());
+		assertTrue(new SchemaTestSelector().select(result).getSelectedTests().isEmpty());
 	}
 	private static CoverageMap map(String revision, CoverageMapLifecycleState lifecycle, Completeness completeness,
 			Map<TestIdentity, TestCoverage> tests, List<UnmappedTest> unmapped)

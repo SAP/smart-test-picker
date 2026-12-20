@@ -7,7 +7,8 @@ STP separates build execution from coverage data and selection:
 3. The selected collector observes assigned tests. The plugin validates each target and aggregates
    accepted target fragments into a shard result.
 4. The common joiner validates the plan, ownership and completeness; publication aligns expected
-   inventory. The CLI exposes a single-target join with atomic verified output.
+   inventory. The CLI joins targets of the same build tool with atomic verified output and
+   validates each reported identity and setup owner against its own shard assignment.
 5. Explicit PR selection loads the map and head inventory, checks revision provenance, computes
    impact, and includes mandatory new, changed or unmapped identities.
 

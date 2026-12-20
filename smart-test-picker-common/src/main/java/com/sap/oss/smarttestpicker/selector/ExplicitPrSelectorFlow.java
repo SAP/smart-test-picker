@@ -32,9 +32,55 @@ import com.sap.oss.smarttestpicker.coverage.model.UnmappedTest;
 import com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 
-/** Build-tool-neutral schema-v2 selection flow for frozen PR commits. */
+/** Build-tool-neutral selection for frozen PR commits, preserving schema-v3 execution ownership. */
 public final class ExplicitPrSelectorFlow
 {
+	/** Load the inventory matching the map schema; never downgrade executable selection. */
+	public ExplicitPrSelectionResult selectFiles(File map, File inventory, File projectDir,
+			String integration, String base, String head, int maxDistance, List<String> triggers)
+	{
+		try {
+			if (map == null || !map.isFile()) return error("Coverage map not found");
+			if (schemaVersion(map.toPath()) == CoverageMapContract.SCHEMA_V3)
+				return selectExecutable(map, projectDir, new ExecutableHeadTestInventoryCodec().read(inventory),
+						integration, base, head, maxDistance, triggers);
+			return select(map, projectDir, new HeadTestInventoryCodec().read(inventory),
+					integration, base, head, maxDistance, triggers);
+		} catch (Exception failure) { return error("Explicit PR selection failed: " + safeMessage(failure)); }
+	}
+
+	/** Native v3 entry point. The executable inventory is authoritative, never reconstructed. */
+	public ExplicitPrSelectionResult selectExecutable(File mapFile, File projectDir,
+			ExecutableHeadTestInventory inventory, String integration, String base, String head,
+			int maxDistance, List<String> triggers)
+	{
+		try {
+			if (mapFile == null || !mapFile.isFile()) return error("Coverage map not found");
+			if (inventory == null) return error("Authoritative PR-head test inventory unavailable");
+			ExecutableCoverageMap map = new ExecutableCoverageMapCodec().read(mapFile.toPath());
+			RevisionPreflightResult preflight = new RevisionPreflight().evaluateExecutable(projectDir, map,
+					integration, base, head, maxDistance);
+			if (preflight.status() == RevisionPreflightStatus.BASE_OUT_OF_DATE)
+				return ExplicitPrSelectionResult.failure(ExplicitPrSelectionStatus.BASE_OUT_OF_DATE, preflight.reason());
+			if (preflight.status() == RevisionPreflightStatus.ERROR) return error(preflight.reason());
+			String invalid = inventoryMismatch(projectDir, inventory.revision(), head);
+			if (invalid != null) return error(invalid);
+			var fallbackContext = new ExecutableSelectionContext(map, new GitRevisionAccess(projectDir).resolveCommit(head),
+					inventory.runnableTests(), Set.of(), Set.of(), Set.of());
+			if (preflight.status() == RevisionPreflightStatus.FULL_SUITE)
+				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(preflight.reason()), fallbackContext);
+			var source = new SchemaV2SelectionAnalyzer().explicitChanges(projectDir,
+					preflight.effectiveInterval().orElseThrow(), triggers);
+			if (source.unsafeReason() != null)
+				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(source.unsafeReason()), fallbackContext);
+			var context = new ExecutableSelectionContext(map, new GitRevisionAccess(projectDir).resolveCommit(head),
+					inventory.runnableTests(), source.changedClasses(), source.changedPaths(), source.changedTestContainers());
+			return ExplicitPrSelectionResult.executableSelection(new SchemaTestSelector().selectExecutable(context), context);
+		} catch (Exception failure) {
+			return error("Explicit PR selection failed: " + safeMessage(failure));
+		}
+	}
+
 	public ExplicitPrSelectionResult select(File mapFile, File projectDir, HeadTestInventory prHeadInventory,
 			String integrationRevision, String prBaseRevision, String prHeadRevision, int maxCommitDistance,
 			List<String> fullSuiteTriggers)
@@ -43,6 +89,8 @@ public final class ExplicitPrSelectorFlow
 		{
 			if (mapFile == null || !mapFile.isFile()) return error("Coverage map not found");
 			if (prHeadInventory == null) return error("Authoritative PR-head test inventory unavailable");
+			if (schemaVersion(mapFile.toPath()) == CoverageMapContract.SCHEMA_V3)
+				return error("Schema-v3 selection requires an executable head inventory and selectExecutable");
 			CoverageMap map = selectionMap(mapFile.toPath());
 			RevisionPreflightResult preflight = new RevisionPreflight().evaluate(projectDir,
 					new RevisionPreflightRequest(map, integrationRevision, prBaseRevision, prHeadRevision,
@@ -51,22 +99,9 @@ public final class ExplicitPrSelectorFlow
 				return ExplicitPrSelectionResult.failure(ExplicitPrSelectionStatus.BASE_OUT_OF_DATE,
 						preflight.reason());
 			if (preflight.status() == RevisionPreflightStatus.ERROR) return error(preflight.reason());
-			String inventoryRevision = prHeadInventory.revision();
-			if (inventoryRevision == null || inventoryRevision.isBlank())
-				return error("HEAD_INVENTORY_REVISION_MISMATCH: inventory revision is missing");
-			GitRevisionAccess git = new GitRevisionAccess(projectDir);
-			String resolvedInventory;
-			try { resolvedInventory = git.resolveCommit(inventoryRevision); }
-			catch (RuntimeException invalidInventory)
-			{
-				return error("HEAD_INVENTORY_REVISION_MISMATCH: inventory revision cannot be resolved");
-			}
-			if (!resolvedInventory.equalsIgnoreCase(inventoryRevision))
-				return error("HEAD_INVENTORY_REVISION_MISMATCH: inventory revision must be a full frozen commit ID");
-			String resolvedHead = git.resolveCommit(prHeadRevision);
-			if (!resolvedInventory.equalsIgnoreCase(resolvedHead))
-				return error("HEAD_INVENTORY_REVISION_MISMATCH: inventory revision does not equal prHeadRevision");
-			SchemaV2TestSelector selector = new SchemaV2TestSelector();
+			String invalid = inventoryMismatch(projectDir, prHeadInventory.revision(), prHeadRevision);
+			if (invalid != null) return error(invalid);
+			SchemaTestSelector selector = new SchemaTestSelector();
 			if (preflight.status() == RevisionPreflightStatus.FULL_SUITE)
 				return ExplicitPrSelectionResult.selection(
 						selector.select(SelectionAnalysisResult.runAll(preflight.reason())), null);
@@ -83,8 +118,8 @@ public final class ExplicitPrSelectorFlow
 	}
 
 	/**
-	 * Load selector input, projecting schema-v3 occurrences onto the logical identity boundary.
-	 * Publication tools can use this same loading path without executing revision preflight or selection.
+	 * Compatibility loader for publication validation and logical diagnostics, not v3 selection.
+	 * Native v3 decisions use selectExecutable and never pass through this projection.
 	 */
 	public static CoverageMap selectionMap(Path path) throws IOException
 	{
@@ -158,6 +193,18 @@ public final class ExplicitPrSelectorFlow
 	private static ExplicitPrSelectionResult error(String reason)
 	{
 		return ExplicitPrSelectionResult.failure(ExplicitPrSelectionStatus.ERROR, reason);
+	}
+	private static String inventoryMismatch(File projectDir, String inventoryRevision, String head)
+	{
+		String prefix = "HEAD_INVENTORY_REVISION_MISMATCH: ";
+		if (inventoryRevision == null || inventoryRevision.isBlank()) return prefix + "inventory revision is missing";
+		GitRevisionAccess git = new GitRevisionAccess(projectDir);
+		String resolved;
+		try { resolved = git.resolveCommit(inventoryRevision); }
+		catch (RuntimeException failure) { return prefix + "inventory revision cannot be resolved"; }
+		if (!resolved.equalsIgnoreCase(inventoryRevision)) return prefix + "inventory revision must be a full frozen commit ID";
+		if (!resolved.equalsIgnoreCase(git.resolveCommit(head))) return prefix + "inventory revision does not equal prHeadRevision";
+		return null;
 	}
 	private static String safeMessage(Exception e)
 	{

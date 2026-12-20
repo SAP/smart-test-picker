@@ -105,6 +105,36 @@ public final class SchemaV2SelectionAnalyzer
 	private SelectionAnalysisResult analyzeChanges(CoverageMap map, HeadTestInventory headInventory, String head,
 			List<PathChange> changes, List<String> fullSuiteTriggers)
 	{
+		SourceChanges source = analyzePaths(changes, fullSuiteTriggers);
+		if (source.unsafeReason() != null) return runAll(source.unsafeReason());
+		Set<TestIdentity> mapTests = PublishedTestInventory.logical(map);
+		Set<TestIdentity> headTests = headInventory.runnableTests();
+		Set<TestIdentity> newTests = difference(headTests, mapTests);
+		Set<TestIdentity> deletedTests = difference(mapTests, headTests);
+		Set<TestIdentity> changedTests = new TreeSet<>();
+		for (TestIdentity test : headTests)
+			if (source.changedTestContainers().contains(test.className())) changedTests.add(test);
+		return SelectionAnalysisResult.ready(new SelectionContext(map, map.revision(), head, source.changedClasses(),
+				source.changedPaths(), headTests, newTests, deletedTests, changedTests));
+	}
+
+	SourceChanges explicitChanges(File projectDir, SelectionRevisionInterval interval, List<String> triggers)
+	{
+		try {
+		List<PathChange> changes = new ArrayList<>();
+		parseChanges(new GitRevisionAccess(projectDir).output("diff", "--name-status", "--find-renames",
+				interval.effectiveBaseRevision() + ".." + interval.effectiveHeadRevision()), changes);
+		return analyzePaths(changes, triggers == null ? List.of() : triggers);
+		} catch (RuntimeException failure) {
+			return new SourceChanges(Set.of(), Set.of(), Set.of(), "Unsafe selector analysis: " + safeMessage(failure));
+		}
+	}
+
+	record SourceChanges(Set<String> changedClasses, Set<String> changedPaths,
+			Set<String> changedTestContainers, String unsafeReason) {}
+
+	private SourceChanges analyzePaths(List<PathChange> changes, List<String> fullSuiteTriggers)
+	{
 		Set<String> changedPaths = new TreeSet<>();
 		for (PathChange change : changes) {
 			changedPaths.add(change.oldPath());
@@ -112,24 +142,17 @@ public final class SchemaV2SelectionAnalyzer
 		}
 		changedPaths.remove("");
 		String trigger = triggerMatch(changedPaths, fullSuiteTriggers == null ? List.of() : fullSuiteTriggers);
-		if (trigger != null) return runAll("Changed path matches full-suite trigger: " + trigger);
+		if (trigger != null) return new SourceChanges(Set.of(), changedPaths, Set.of(),
+				"Changed path matches full-suite trigger: " + trigger);
 
 		Set<String> changedClasses = new TreeSet<>();
 		Set<String> changedTestContainers = new TreeSet<>();
 		for (PathChange change : changes)
 		{
 			SelectionAnalysisResult unsafe = classify(change, changedClasses, changedTestContainers);
-			if (unsafe != null) return unsafe;
+			if (unsafe != null) return new SourceChanges(changedClasses, changedPaths, changedTestContainers, unsafe.reason());
 		}
-		Set<TestIdentity> mapTests = PublishedTestInventory.logical(map);
-		Set<TestIdentity> headTests = headInventory.runnableTests();
-		Set<TestIdentity> newTests = difference(headTests, mapTests);
-		Set<TestIdentity> deletedTests = difference(mapTests, headTests);
-		Set<TestIdentity> changedTests = new TreeSet<>();
-		for (TestIdentity test : headTests)
-			if (changedTestContainers.contains(test.className())) changedTests.add(test);
-		return SelectionAnalysisResult.ready(new SelectionContext(map, map.revision(), head, changedClasses,
-				changedPaths, headTests, newTests, deletedTests, changedTests));
+		return new SourceChanges(changedClasses, changedPaths, changedTestContainers, null);
 	}
 
 	private SelectionAnalysisResult validateAdmissibility(CoverageMap map)

@@ -114,8 +114,8 @@ class AsmUnmappedEndToEndTest {
                 map.tests(), map.unmapped(), map.setupScopes(), map.completeness(), map.statistics(), CoverageMapLifecycleState.PUBLISHED, null);
         Path mapFile = repo.resolve("map.json");
         new ExecutableCoverageMapCodec().write(published, mapFile);
-        var selection = new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.toFile(),
-                HeadTestInventory.atRevision(revision, assigned.stream().map(ExecutableTestIdentity::test).toList()),
+        var selection = new ExplicitPrSelectorFlow().selectExecutable(mapFile.toFile(), repo.toFile(),
+                com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventory.atRevision(revision, assigned),
                 revision, revision, revision, 10, List.of());
         var output = selection.output().orElseThrow(() -> new AssertionError(selection));
         assertEquals(broken.isEmpty() ? "NONE" : "SELECTED", output.getStatus());

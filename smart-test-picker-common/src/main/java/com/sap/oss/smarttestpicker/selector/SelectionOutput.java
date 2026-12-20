@@ -34,6 +34,12 @@ public class SelectionOutput
 	/** Test names selected from the coverage map ({@code TestClass#method}). */
 	private List<String> selectedTests;
 
+	/** Exact sorted target-qualified decisions for schema v3; null for legacy selection. */
+	private List<String> selectedExecutableTests;
+
+	public List<String> getSelectedExecutableTests() { return selectedExecutableTests; }
+	public void setSelectedExecutableTests(List<String> value) { selectedExecutableTests = List.copyOf(value); }
+
 	/** Test class names found on disk but not in the coverage map (FQN → reason). */
 	private Map<String, String> unmappedTests;
 

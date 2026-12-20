@@ -160,13 +160,14 @@ class CollectorIntegrityTest {
                 joined.statistics(), CoverageMapLifecycleState.PUBLISHED, null);
         Path map = repo.resolve("map.json");
         new ExecutableCoverageMapCodec().write(published, map);
-        var selection = new ExplicitPrSelectorFlow().select(map.toFile(), repo.toFile(),
-                HeadTestInventory.atRevision(revision, List.of(BAD.test(), GOOD.test())),
+        var selection = new ExplicitPrSelectorFlow().selectExecutable(map.toFile(), repo.toFile(),
+                ExecutableHeadTestInventory.atRevision(revision, Set.of(BAD, GOOD)),
                 revision, revision, revision, 10, List.of());
         var output = selection.output().orElseThrow(() -> new AssertionError(selection));
         assertEquals("SELECTED", output.getStatus());
         assertEquals(List.of(BAD.test().toString()), output.getSelectedTests());
-        assertEquals("COLLECTION_FAILED", output.getUnmappedTests().get(BAD.test().toString()));
+        assertEquals(List.of(BAD.toString()), output.getSelectedExecutableTests());
+        assertEquals("COLLECTION_FAILED", output.getUnmappedTests().get(BAD.toString()));
     }
 
     private String git(Path repo, String... args) throws Exception {

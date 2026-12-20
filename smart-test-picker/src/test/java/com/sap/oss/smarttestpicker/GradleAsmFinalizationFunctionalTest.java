@@ -295,7 +295,7 @@ class GradleAsmFinalizationFunctionalTest {
 		var logical = com.sap.oss.smarttestpicker.selector.ExplicitPrSelectorFlow.selectionMap(mapFile);
 		var head = assigned.stream().map(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity::test)
 				.collect(java.util.stream.Collectors.toSet());
-		var selected = new com.sap.oss.smarttestpicker.selector.SchemaV2TestSelector().select(
+		var selected = new com.sap.oss.smarttestpicker.selector.SchemaTestSelector().select(
 				new com.sap.oss.smarttestpicker.selector.SelectionContext(logical, fragment.revision(), fragment.revision().value(),
 						Set.of("example.Unrelated"), Set.of(), head, Set.of(), Set.of(), Set.of()));
 		assertEquals(List.of(missing.test().toString()), selected.getSelectedTests());

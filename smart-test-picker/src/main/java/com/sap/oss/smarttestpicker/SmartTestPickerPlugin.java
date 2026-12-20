@@ -224,6 +224,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		project.getTasks().register("selectTests", SelectTestsTask.class, task -> {
 			task.setGroup("verification");
 			task.setDescription("Selects tests impacted by code changes based on coverage map and git diff");
+			task.getWorkspace().set(project.getLayout().getProjectDirectory());
 			task.getCoverageMapFile().set(project.getLayout().getBuildDirectory().file("test-coverage-map.json"));
 			task.getHeadTestInventoryFile().set(project.getLayout().getBuildDirectory().file("head-test-inventory.json"));
 			task.getSelectedTestsFile().set(project.getLayout().getBuildDirectory().file("selected-tests.json"));
@@ -331,7 +332,21 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			var targets = GradleExecutionTargets.resolve(project, ext.getMappingTestTasks().get());
 			var selections = new java.util.TreeMap<String, GradleTestSelection>();
 			targets.forEach(task -> selections.put(task.getPath(), GradleTestSelection.capture(task)));
-			configureExecutableGradleMapping(project, ext, mappingTask.get(), executableInventory.get(),
+			boolean selecting = GradleSelectedTests.requested(project, "selectTests") || GradleSelectedTests.requested(project, "smartTest");
+			String inventoryRevision = selecting ? ext.getPrHeadRevision().getOrElse("UNKNOWN") : ext.getRevision().get();
+			if (selecting) {
+				GradleSelectedTests.useRootCoordinator(project);
+				if (GradleSelectedTests.requested(project, "generateSmartTestMapping"))
+					throw new GradleException("Selection and mapping must run in separate Gradle invocations");
+				executableInventory.get().setRevision(inventoryRevision);
+				executableInventory.get().getWorkspace().set(project.getLayout().getProjectDirectory());
+				project.getTasks().named("selectTests", SelectTestsTask.class, task -> {
+					task.setDependsOn(java.util.List.of(executableInventory));
+					task.getHeadTestInventoryFile().set(executableInventory.get().getOutputFile());
+				});
+				if (GradleSelectedTests.requested(project, "smartTest"))
+					GradleSelectedTests.configure(project, targets, selections, inventoryRevision);
+			} else configureExecutableGradleMapping(project, ext, mappingTask.get(), executableInventory.get(),
 					executableAggregate.get(), resolvedStpAgent, stpJacocoCollector, selections);
 			targets.stream().collect(java.util.stream.Collectors.groupingBy(Test::getProject)).forEach((owner, owned) -> {
 				var existingPart = owner.getTasks().findByName("generateGradleExecutableProjectInventory");
@@ -340,7 +355,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 								GenerateGradleExecutableProjectInventoryTask.class).get();
 				if (!part.getOutputFile().isPresent()) part.getOutputFile().set(owner.getLayout().getBuildDirectory()
 						.file("stp/executable-project-inventory.json"));
-				part.setRevision(ext.getRevision().get());
+				part.setRevision(inventoryRevision);
 				part.getWorkspace().set(project.getLayout().getProjectDirectory());
 				owned.stream().sorted(java.util.Comparator.comparing(Test::getPath)).forEach(task -> {
 					part.addTarget(task, selections.get(task.getPath()));
@@ -559,6 +574,8 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			return;
 		}
 
+		if (output != null && output.getSelectedExecutableTests() != null)
+			throw new GradleException("Executable selection requires runtimeSchemaVersion = 3 and concrete Test targets");
 		if (output == null || !Set.of("SELECTED", "NONE", "FULL_SUITE").contains(output.getStatus())
 				|| "FULL_SUITE".equals(output.getStatus()))
 		{

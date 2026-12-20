@@ -27,6 +27,9 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    dependsOn ':smart-test-picker-cli:shadowJar'
+    systemProperty 'stp.test.cli.jar', project(':smart-test-picker-cli').layout.buildDirectory.file(
+            "libs/smart-test-picker-cli-${project.version}-all.jar").get().asFile
     dependsOn ':smart-test-picker-maven:publishAllPublicationsToFunctionalTestRepository'
     dependsOn ':stp-agent:shadowJar', ':smart-test-picker-core:jar',
             ':smart-test-picker-common:publishMavenJavaPublicationToFunctionalTestRepository',

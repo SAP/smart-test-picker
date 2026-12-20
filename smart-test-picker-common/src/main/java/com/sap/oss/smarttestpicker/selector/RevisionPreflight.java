@@ -21,13 +21,37 @@ public final class RevisionPreflight
 			ValidationResult validation = CoverageMapValidator.validate(request.coverageMap());
 			if (!validation.isValid())
 				return error("Coverage map validation failed: " + validation.errors().get(0).message());
+			return evaluateRevisions(projectDir, request.mapRevision(), request.integrationRevision(),
+					request.prBaseRevision(), request.prHeadRevision(), request.maxCommitDistance());
+		}
+		catch (RuntimeException e) { return error("Invalid revision input: " + safeMessage(e)); }
+	}
+
+	/** Validate native executable input before applying the shared frozen-revision policy. */
+	public RevisionPreflightResult evaluateExecutable(File projectDir,
+			com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageMap map,
+			String integration, String base, String head, int maxDistance)
+	{
+		if (map == null) return error("Validated schema-v3 coverage map is missing");
+		var validation = com.sap.oss.smarttestpicker.coverage.validation.ExecutableCoverageMapValidator.validate(map);
+		if (!validation.isValid()) return error("Coverage map validation failed: " + validation.errors().get(0).message());
+		if (map.completeness() == null || !map.completeness().isComplete()) return error("Coverage map is incomplete");
+		return evaluateRevisions(projectDir, map.revision().value(), integration, base, head, maxDistance);
+	}
+
+	private RevisionPreflightResult evaluateRevisions(File projectDir, String mapRevision, String integrationRevision,
+			String baseRevision, String headRevision, int maxDistance)
+	{
+		if (projectDir == null || !projectDir.isDirectory()) return error("Git project directory unavailable");
+		if (maxDistance < 0) return error("maxCommitDistance must not be negative");
+		try {
 			GitRevisionAccess git = new GitRevisionAccess(projectDir);
-			String map = resolveFrozen(git, "mapRevision", request.mapRevision());
-			String integration = resolveFrozen(git, "integrationRevision", request.integrationRevision());
+			String map = resolveFrozen(git, "mapRevision", mapRevision);
+			String integration = resolveFrozen(git, "integrationRevision", integrationRevision);
 			// Retained as validated provider provenance for backward-compatible callers. Eligibility is
 			// determined by the frozen integration-to-source-head graph, not provider base metadata.
-			resolveFrozen(git, "prBaseRevision", request.prBaseRevision());
-			String head = resolveFrozen(git, "prHeadRevision", request.prHeadRevision());
+			resolveFrozen(git, "prBaseRevision", baseRevision);
+			String head = resolveFrozen(git, "prHeadRevision", headRevision);
 
 			if (!git.isAncestor(map, integration))
 				return result(RevisionPreflightStatus.FULL_SUITE,
@@ -37,7 +61,7 @@ public final class RevisionPreflight
 						"BASE_OUT_OF_DATE: integration revision is not an ancestor of PR head revision");
 			int distance = git.commitDistance(map, head);
 			if (distance < 0) return error("Invalid commit distance");
-			if (distance > request.maxCommitDistance())
+			if (distance > maxDistance)
 				return result(RevisionPreflightStatus.FULL_SUITE,
 						"Coverage map revision is stale: " + distance + " commits");
 			return new RevisionPreflightResult(RevisionPreflightStatus.ELIGIBLE, "ELIGIBLE",

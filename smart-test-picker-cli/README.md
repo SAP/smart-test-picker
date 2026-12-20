@@ -13,7 +13,10 @@ structures, not the streaming schema-v3 map. Remote push/pull transports bytes w
 
 ### join-fragments
 
-Joins schema-v3 shard fragments into one verified, published map for a single execution target.
+Joins schema-v3 shard fragments into one verified, published map, preserving all execution targets
+of one build tool. Multiple Maven modules or Gradle Test tasks need no opt-in; single-target Ant
+usage is unchanged. Mapped, unmapped and skipped identities must belong to their reporting shard,
+and each setup owner must be a target assigned to that shard.
 The paired-directory mode needs only the shard directory, its expected pair count, and an output path:
 
 ```bash
@@ -48,6 +51,10 @@ All four options in the separate-input example are required. The command prints 
 the production codec and selector loader before atomically replacing the destination. See
 [the contract and validation report](../docs/join-fragments-cli.md) for input rules, provenance,
 failure handling and measured results. This command does not change `select-tests` behavior.
+
+A single-target summary retains `"executionTarget": "maven:."`. A multi-target summary instead
+contains a sorted `"executionTargets": ["maven:module-a", "maven:module-b"]` array, including targets
+whose tests are only unmapped or skipped. The coverage-map wire format is unchanged.
 
 ### exec-to-xml
 
@@ -161,6 +168,12 @@ Supplying any explicit revision enables explicit PR mode and requires all three 
 `--head-inventory`, and JSON output. Map and inventory revisions come only from their artifacts. The
 inventory must be the authoritative complete logical or executable test set at the frozen head
 revision; a legacy revisionless array is rejected in this mode.
+
+For schema 3, selection retains the execution target throughout analysis. The result's
+`selectionOutput.selectedExecutableTests` is the authoritative sorted list; `selectedTests`
+is only its logical compatibility view. New target occurrences are mandatory even when a
+namesake test already exists in another target. Unmapped diagnostic keys are target-qualified,
+and setup coverage affects only head containers owned by that setup scope's target.
 
 **Map selection modes (`--prefer-map`):**
 

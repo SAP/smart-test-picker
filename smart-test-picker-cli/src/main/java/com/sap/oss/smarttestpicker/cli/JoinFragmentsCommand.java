@@ -44,7 +44,7 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
-/** Strict, single-target schema-v3 joining with verified atomic file publication. */
+/** Strict, target-preserving schema-v3 joining with verified atomic file publication. */
 @Command(name = "join-fragments", mixinStandardHelpOptions = true,
 		description = "Join complete schema-v3 shard fragments into one verified, published coverage map")
 public final class JoinFragmentsCommand implements Callable<Integer>
@@ -103,7 +103,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 					aligned.generatedAt(), aligned.generator(), aligned.tests(), aligned.unmapped(), aligned.setupScopes(),
 					aligned.completeness(), aligned.statistics(), CoverageMapLifecycleState.PUBLISHED,
 					aligned.methodCoverageReference());
-			JsonObject summary = writeVerified(published, inputs.target());
+			JsonObject summary = writeVerified(published, inputs.targets());
 			spec.commandLine().getOut().println(new GsonBuilder().setPrettyPrinting().create().toJson(summary));
 			return 0;
 		}
@@ -205,9 +205,6 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 						+ " in " + previous + " and " + testFile);
 			}
 			assignment.tests().forEach(test -> target.accept(test.target(), testFile));
-			fragment.tests().keySet().forEach(test -> target.accept(test.target(), fragmentFile));
-			fragment.unmapped().forEach(entry -> target.accept(entry.test().target(), fragmentFile));
-			fragment.setupScopes().forEach(scope -> target.accept(scope.owner(), fragmentFile));
 			Set<ExecutableTestIdentity> reported = new TreeSet<>(fragment.tests().keySet());
 			fragment.unmapped().forEach(entry -> reported.add(entry.test()));
 			Set<ExecutableTestIdentity> unexpected = new TreeSet<>(reported);
@@ -216,6 +213,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 			{
 				throw new IllegalArgumentException("Unexpected tests in " + fragmentFile + " outside " + testFile + ": " + unexpected);
 			}
+			validateOwners(fragment, assignment.tests(), fragmentFile);
 			fragment.unmapped().stream().filter(entry -> entry.reason() == UnmappedReason.SKIPPED)
 					.forEach(entry -> nonExecutable.add(entry.test()));
 			Set<ExecutableTestIdentity> absent = new TreeSet<>(assignment.tests());
@@ -228,12 +226,12 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 			assignments.put(assignment.shardId(), assignment.tests());
 			expectedTests.addAll(assignment.tests());
 		}
-		if (target.value == null)
+		if (target.values.isEmpty())
 		{
 			throw new IllegalArgumentException("Cannot determine execution target from empty test lists in " + pairedDir);
 		}
 		return new Inputs(ExecutableTestInventory.from(revision, expectedTests), new ExecutableShardPlan(revision, assignments),
-				fragments, target.value, Set.copyOf(nonExecutable));
+				fragments, Set.copyOf(target.values), Set.copyOf(nonExecutable));
 	}
 
 	private Inputs readLegacyInputs() throws IOException
@@ -248,7 +246,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		{
 			target.accept(test.target(), headInventory);
 		}
-		if (target.value == null)
+		if (target.values.isEmpty())
 		{
 			throw new IllegalArgumentException("Cannot determine execution target from empty inventory: " + headInventory);
 		}
@@ -266,10 +264,17 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 			}
 			for (ExecutableTestIdentity test : assignment.tests())
 			{
+				if (!inventory.expectedTests().contains(test))
+				{
+					throw new IllegalArgumentException("Assignment " + file + " contains identity outside inventory "
+							+ headInventory + ": " + test);
+				}
 				target.accept(test.target(), file);
 			}
 			assignments.put(assignment.shardId(), assignment.tests());
 		}
+		ExecutableShardPlan plan = new ExecutableShardPlan(inventory.revision(), assignments);
+		plan.validateExactPartition(inventory);
 		List<ExecutableCoverageFragment> fragments = new ArrayList<>();
 		JoinCoveragePool pool = new JoinCoveragePool();
 		Set<ExecutableTestIdentity> nonExecutable = new TreeSet<>();
@@ -277,26 +282,50 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		{
 			ExecutableCoverageFragment fragment = pool.share(read(file, bytes -> new ExecutableCoverageFragmentCodec().deserialize(bytes)));
 			checkRevision(fragment.revision(), inventory.revision(), file);
-			fragment.tests().keySet().forEach(test -> target.accept(test.target(), file));
-			fragment.unmapped().forEach(test -> target.accept(test.test().target(), file));
-			fragment.setupScopes().forEach(scope -> target.accept(scope.owner(), file));
+			validateOwners(fragment, assignments.getOrDefault(fragment.shardId(), Set.of()), file);
 			for (var entry : fragment.unmapped())
 			{
 				if (entry.reason() == UnmappedReason.SKIPPED)
 				{
-					if (!assignments.getOrDefault(fragment.shardId(), Set.of()).contains(entry.test()))
-					{
-						throw new IllegalArgumentException("SKIPPED identity " + entry.test() + " in " + file
-								+ " does not belong to assignment for shard " + fragment.shardId().value());
-					}
 					// Positive runtime evidence only; absence from a fragment is not evidence of non-execution.
 					nonExecutable.add(entry.test());
 				}
 			}
 			fragments.add(fragment);
 		}
-		return new Inputs(inventory, new ExecutableShardPlan(inventory.revision(), assignments), fragments,
-				target.value, Set.copyOf(nonExecutable));
+		return new Inputs(inventory, plan, fragments,
+				Set.copyOf(target.values), Set.copyOf(nonExecutable));
+	}
+
+	private static void validateOwners(ExecutableCoverageFragment fragment,
+			Set<ExecutableTestIdentity> assigned, Path source)
+	{
+		for (var entry : fragment.unmapped())
+		{
+			if (entry.reason() == UnmappedReason.SKIPPED && !assigned.contains(entry.test()))
+			{
+				throw new IllegalArgumentException("SKIPPED identity " + entry.test() + " in " + source
+						+ " does not belong to assignment for shard " + fragment.shardId().value());
+			}
+		}
+		Set<ExecutableTestIdentity> unexpected = new TreeSet<>(fragment.tests().keySet());
+		fragment.unmapped().forEach(entry -> unexpected.add(entry.test()));
+		unexpected.removeAll(assigned);
+		if (!unexpected.isEmpty())
+		{
+			throw new IllegalArgumentException("Fragment " + source + " contains unexpected identities outside assignment for shard "
+					+ fragment.shardId().value() + ": " + unexpected);
+		}
+		Set<ExecutionTarget> assignedTargets = new TreeSet<>();
+		assigned.forEach(test -> assignedTargets.add(test.target()));
+		for (var scope : fragment.setupScopes())
+		{
+			if (!assignedTargets.contains(scope.owner()))
+			{
+				throw new IllegalArgumentException("Setup owner " + scope.owner() + " for scope " + scope.id() + " in "
+						+ source + " does not belong to assignment for shard " + fragment.shardId().value());
+			}
+		}
 	}
 
 	private List<Path> inputFiles(Path directory) throws IOException
@@ -351,7 +380,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		}
 	}
 
-	private JsonObject writeVerified(ExecutableCoverageMap expected, ExecutionTarget target) throws IOException
+	private JsonObject writeVerified(ExecutableCoverageMap expected, Set<ExecutionTarget> targets) throws IOException
 	{
 		Path destination = output.toAbsolutePath().normalize();
 		Files.createDirectories(destination.getParent());
@@ -375,7 +404,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 				throw new IllegalArgumentException("Written map differs from joined map (identities, coverage, scopes or metadata)");
 			}
 			ExplicitPrSelectorFlow.selectionMap(staged);
-			JsonObject summary = summary(actual, target, Files.size(staged), decoded.checksum(), decoded.uncompressedBytes());
+			JsonObject summary = summary(actual, targets, Files.size(staged), decoded.checksum(), decoded.uncompressedBytes());
 			// No non-atomic fallback: a failed publication must preserve an existing map.
 			Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			installed = true;
@@ -394,7 +423,7 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		}
 	}
 
-	private static JsonObject summary(ExecutableCoverageMap map, ExecutionTarget target, long fileSize,
+	private static JsonObject summary(ExecutableCoverageMap map, Set<ExecutionTarget> targets, long fileSize,
 			String checksum, long uncompressedBytes)
 	{
 		TreeSet<String> classes = new TreeSet<>();
@@ -407,7 +436,16 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		Map<String, Integer> reasons = new TreeMap<>();
 		map.unmapped().forEach(test -> reasons.merge(test.reason().name(), 1, Integer::sum));
 		JsonObject summary = new JsonObject();
-		summary.addProperty("executionTarget", target.toString());
+		if (targets.size() == 1)
+		{
+			summary.addProperty("executionTarget", targets.iterator().next().toString());
+		}
+		else
+		{
+			var names = new com.google.gson.JsonArray();
+			new TreeSet<>(targets).forEach(target -> names.add(target.toString()));
+			summary.add("executionTargets", names);
+		}
 		summary.addProperty("revision", map.revision().value());
 		summary.addProperty("shards", map.completeness().completedShards().size());
 		summary.addProperty("mappedTests", map.tests().size());
@@ -446,24 +484,21 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 		T decode(byte[] bytes) throws IOException;
 	}
 	private record Inputs(ExecutableTestInventory inventory, ExecutableShardPlan plan,
-			List<ExecutableCoverageFragment> fragments, ExecutionTarget target,
+			List<ExecutableCoverageFragment> fragments, Set<ExecutionTarget> targets,
 			Set<ExecutableTestIdentity> intentionallyNonExecutable) { }
 
 	private static final class TargetBinding
 	{
-		private ExecutionTarget value;
+		private final Set<ExecutionTarget> values = new TreeSet<>();
 		private final Set<Path> sources = new TreeSet<>();
 		private void accept(ExecutionTarget target, Path file)
 		{
-			if (value == null)
+			if (!values.isEmpty() && values.iterator().next().buildTool() != target.buildTool())
 			{
-				value = target;
-			}
-			else if (!value.equals(target))
-			{
-				throw new IllegalArgumentException("Conflicting execution targets: " + sources + " have " + value
+				throw new IllegalArgumentException("Conflicting build tools: " + sources + " have " + values
 						+ "; " + file + " has " + target);
 			}
+			values.add(target);
 			sources.add(file);
 		}
 	}

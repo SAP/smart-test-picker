@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMap;
@@ -24,9 +26,9 @@ import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedTest;
 
-class SchemaV2TestSelectorTest
+class SchemaTestSelectorTest
 {
-	private static final SchemaV2TestSelector SELECTOR = new SchemaV2TestSelector();
+	private static final SchemaTestSelector SELECTOR = new SchemaTestSelector();
 	private static final TestIdentity A = test("com.example.ATest", "a");
 	private static final TestIdentity B = test("com.example.BTest", "b");
 	private static final TestIdentity C = test("com.example.CTest", "c");
@@ -46,6 +48,67 @@ class SchemaV2TestSelectorTest
 		CoverageMap map = map(Map.of(A, empty()), List.of(), List.of());
 		assertOutput(select(map, Set.of("com.example.Service"), Set.of(A)), "NONE", List.of());
 		assertOutput(select(map, Set.of("com.example.Unknown"), Set.of(A)), "NONE", List.of());
+	}
+
+	@ParameterizedTest(name = "{0} changes, {1} covered: selected={2}")
+	@CsvSource({
+			"example.Price, example.Price, true",
+			"example.Price, example.Price$Rule, true",
+			"example.Price, example.Price$Rule$Discount, true",
+			"example.Price, example.Price$1, true",
+			"example.Price, example.Price$1Local, true",
+			"example.Price, example.PriceCalculator, false",
+			"example.Price, example.PriceExtra$Rule, false",
+			"example.Price, other.Price$Rule, false",
+			"example.Price, example.Price.Rule, false",
+			"example.Price$Rule, example.Price$Rule, true",
+			"example.Price$Rule, example.Price$Rule$Discount, true",
+			"example.Price$Rule, example.Price$Rules, false",
+			"example.Price$Rule, example.Price$Other, false",
+			"example.Price$Rule, example.Price, false",
+			"example.Price$Rule, example.Price$RuleBook$Discount, false",
+			"example.Price$Rule, other.Price$Rule$Discount, false",
+			"example.$Price, example.$Price$Rule, true",
+			"example.Price$$Rule, example.Price$$Rule$Discount, true",
+			"example$prices.Price, example$prices.Price$Rule, true",
+			"example, example$prices.Price$Rule, false",
+			"example.Price, example.Price$rules.Other, false"
+	})
+	void matchesProductionNamesAtClassSegmentDollarBoundaries(String changed, String covered, boolean matches)
+	{
+		String expectedStatus = matches ? "SELECTED" : "NONE";
+		List<String> expectedTests = matches ? List.of(A.toString()) : List.of();
+		CoverageMap direct = map(Map.of(A, coverage(TestOutcome.PASS, covered)), List.of(), List.of());
+		SelectionOutput directOutput = select(direct, Set.of(changed), Set.of(A));
+		assertOutput(directOutput, expectedStatus, expectedTests);
+		assertEquals(List.of(changed), directOutput.getChangedClasses());
+		assertEquals(Set.of(covered), direct.tests().get(A).coveredClasses());
+
+		CoverageMap setup = map(Map.of(A, empty()), List.of(),
+				List.of(scope("setup", SetupScopeType.CONTAINER, covered, A.className())));
+		SelectionOutput setupOutput = select(setup, Set.of(changed), Set.of(A));
+		assertOutput(setupOutput, expectedStatus, expectedTests);
+		assertEquals(List.of(changed), setupOutput.getChangedClasses());
+		assertEquals(Set.of(covered), setup.setupScopes().get(0).coveredClasses());
+	}
+
+	@Test void nestedProductionSetupSelectsOnlyAffectedContainersAndDeduplicatesDirectCoverage()
+	{
+		CoverageMap map = map(Map.of(A, coverage(TestOutcome.PASS, "example.Price$Rule"), B, empty(), C, empty()),
+				List.of(), List.of(
+						scope("price", SetupScopeType.CONTAINER, "example.Price$Rule", A.className(), B.className()),
+						scope("unrelated", SetupScopeType.CONTAINER, "example.PriceExtra$Rule", C.className())));
+		assertOutput(select(map, Set.of("example.Price"), Set.of(A, B, C)),
+				"SELECTED", List.of(A.toString(), B.toString()));
+	}
+
+	@Test void nestedProductionSetupPreservesMissingContainerFallback()
+	{
+		CoverageMap map = map(Map.of(A, coverage(TestOutcome.PASS, "example.Price$Rule")), List.of(),
+				List.of(scope("missing", SetupScopeType.CONTAINER, "example.Price$Rule", "example.MissingTest")));
+		SelectionOutput output = select(map, Set.of("example.Price"), Set.of(A));
+		assertOutput(output, "FULL_SUITE", List.of());
+		assertEquals("Setup scope missing references absent head container example.MissingTest", output.getReason());
 	}
 
 	@Test void methodCoverageDoesNotCreateAnEdge()

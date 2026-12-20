@@ -109,13 +109,14 @@ class PairedShardJoinCommandTest
 				.get("ASSIGNED_NOT_REPORTED").getAsInt());
 		git(repo, "commit", "--allow-empty", "-qm", "No source changes");
 		String head = git(repo, "rev-parse", "HEAD");
-		var selected = new ExplicitPrSelectorFlow().select(output.toFile(), repo.toFile(),
-				HeadTestInventory.atRevision(head, List.of(test(1).test(), test(2).test(), test(3).test())),
+		var selected = new ExplicitPrSelectorFlow().selectExecutable(output.toFile(), repo.toFile(),
+				com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventory.atRevision(head, List.of(test(1), test(2), test(3))),
 				revision.value(), revision.value(), head, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, selected.status(), selected.reason());
 		assertEquals("SELECTED", selected.output().orElseThrow().getStatus());
 		assertEquals(List.of(test(2).test().toString()), selected.output().orElseThrow().getSelectedTests());
-		assertEquals("ASSIGNED_NOT_REPORTED", selected.output().orElseThrow().getUnmappedTests().get(test(2).test().toString()));
+		assertEquals(List.of(test(2).toString()), selected.output().orElseThrow().getSelectedExecutableTests());
+		assertEquals("ASSIGNED_NOT_REPORTED", selected.output().orElseThrow().getUnmappedTests().get(test(2).toString()));
 	}
 
 	@Test void unexpectedMappedTestFails() throws Exception
@@ -182,11 +183,15 @@ class PairedShardJoinCommandTest
 				directory.resolve("fragment-other.json").toString());
 	}
 
-	@Test void mixedTargetsFail() throws Exception
+	@Test void multipleTargetsWithCorrectAssignmentsAreAccepted() throws Exception
 	{
 		var other = new ExecutableTestIdentity(ExecutionTarget.parse("ant:other"), test(2).test());
 		writeAssignment(2, Set.of(other)); writeFragment(2, report(2, Map.of(other, coverage()), List.of(), true));
-		fails(run(), "Conflicting execution targets", list(1).toString(), list(2).toString());
+		Result result = run();
+		assertEquals(0, result.code(), result.error());
+		assertEquals(Set.of(test(1), other, test(3)), readMap().tests().keySet());
+		assertFalse(JsonParser.parseString(result.out()).getAsJsonObject().has("executionTarget"));
+		assertEquals(2, JsonParser.parseString(result.out()).getAsJsonObject().getAsJsonArray("executionTargets").size());
 	}
 
 	@Test void duplicateShardIdsUnderDifferentNamesFail() throws Exception

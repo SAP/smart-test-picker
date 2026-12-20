@@ -15,6 +15,8 @@ All notable changes to this project will be documented in this file.
 - Central failure policy and revision-bound explicit/automatic selection contracts used by the Jenkins integration.
 
 ### Changed
+- CLI `join-fragments` accepts multiple execution targets of one build tool in both input modes.
+  Multi-target summaries use sorted `executionTargets`; single-target summaries are unchanged.
 - Maven schema-v3 mapping now defaults to ASM, like Gradle; set
   `smartTestPicker.coverageCollector=JACOCO` to keep the previous collector.
 - The Maven default now enforces the ASM fork guard: unsupported configurations such as
@@ -40,6 +42,14 @@ All notable changes to this project will be documented in this file.
 - BREAKING: Java package root migrated from `io.github.ljubisap.smarttestpicker` to `com.sap.oss.smarttestpicker`. Consumers extending public APIs must update their imports.
 
 ### Fixed
+- Native Gradle selection and execution support strict configuration-cache storage and reuse,
+  track replacement map/inventory inputs, and revalidate selection at consecutive PR revisions.
+- CLI publication verifies every reported identity and setup owner against its own shard assignment,
+  preserving distinct coverage for equal logical tests in different execution targets.
+- Schema-v3 PR selection preserves execution targets, avoiding unrelated namesake tests and
+  selecting new target occurrences even when their logical test already exists in the map.
+- Schema-v2/v3 selection includes tests covering nested production classes when the enclosing
+  Java source changes, for both direct and setup coverage, without recollecting existing maps.
 - The shared JUnit adapter records unstarted method templates under disabled or aborted containers
   as `SKIPPED` on Maven and Gradle ASM, as well as directly disabled parameterized methods.
 - JaCoCo accounts for unstarted tests and method templates under skipped or aborted containers on

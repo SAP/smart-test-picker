@@ -57,11 +57,11 @@ class JacocoSetupSelectionTest {
         Files.writeString(source, Files.readString(source).replace("return 7", "return 8"));
         git(repo, "add", "."); git(repo, "commit", "-qm", "change setup-only production class");
         String head = git(repo, "rev-parse", "HEAD").trim();
-        var result = new ExplicitPrSelectorFlow().select(map.toFile(), repo.toFile(),
-                HeadTestInventory.atRevision(head, identities.stream().map(ExecutableTestIdentity::test).toList()),
+        var result = new ExplicitPrSelectorFlow().selectExecutable(map.toFile(), repo.toFile(),
+                com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventory.atRevision(head, identities),
                 base, base, head, 10, List.of());
         assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status(), result.toString());
-        assertEquals(Set.of("example.SetupOnly"), result.context().orElseThrow().changedClasses());
+        assertEquals(Set.of("example.SetupOnly"), result.executableContext().orElseThrow().changedClasses());
         var output = result.output().orElseThrow();
         String summary = "input=" + input + "\nchanged=[example.SetupOnly]\nstatus=" + output.getStatus()
                 + "\nselected=" + output.getSelectedTests() + "\n";

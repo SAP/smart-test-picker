@@ -7,8 +7,12 @@ import java.util.Optional;
 
 /** Keeps integration eligibility separate from the existing selector-output contract. */
 public record ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, SelectionOutput selectionOutput,
-		SelectionContext selectionContext, String reason)
+		SelectionContext selectionContext, String reason, ExecutableSelectionContext executableSelectionContext)
 {
+	public ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, SelectionOutput output,
+			SelectionContext context, String reason) {
+		this(status, output, context, reason, null);
+	}
 	public ExplicitPrSelectionResult
 	{
 		Objects.requireNonNull(status, "status");
@@ -30,4 +34,9 @@ public record ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, Select
 
 	public Optional<SelectionOutput> output() { return Optional.ofNullable(selectionOutput); }
 	public Optional<SelectionContext> context() { return Optional.ofNullable(selectionContext); }
+	public Optional<ExecutableSelectionContext> executableContext() { return Optional.ofNullable(executableSelectionContext); }
+
+	public static ExplicitPrSelectionResult executableSelection(SelectionOutput output, ExecutableSelectionContext context) {
+		return new ExplicitPrSelectionResult(ExplicitPrSelectionStatus.SELECTION_RESULT, output, null, null, context);
+	}
 }

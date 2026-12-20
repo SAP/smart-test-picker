@@ -19,6 +19,15 @@ class SmartTestExecutionFilterTest {
 	private Project project; private Test task; private Logger logger;
 	@BeforeEach void setUp() { project = ProjectBuilder.builder().build(); task = project.getTasks().create("selected", Test.class); logger = project.getLogger(); }
 
+	@org.junit.jupiter.api.Test void executableDecisionCannotBeAppliedAsALogicalFilter() throws Exception {
+		SelectionOutput output = new SelectionOutput("SELECTED", "selected", List.of("example.Test#works"), Map.of());
+		output.setSelectedExecutableTests(List.of("gradle::test::example.Test#works"));
+		Path file = write(output);
+		var failure = assertThrows(org.gradle.api.GradleException.class,
+				() -> SmartTestPickerPlugin.applySmartTestFilters(task, file.toFile(), logger));
+		assertTrue(failure.getMessage().contains("runtimeSchemaVersion = 3"));
+	}
+
 	@org.junit.jupiter.api.Test void selectedUsesSelectedTestsOnlyWithConservativeClassWidening() throws Exception {
 		SelectionOutput output = new SelectionOutput("SELECTED", "selected", List.of("com.example.FooTest#a(java.lang.String)"), Map.of("com.example.DiagnosticTest#b", "FAILED"));
 		SmartTestPickerPlugin.applySmartTestFilters(task, write(output).toFile(), logger);
