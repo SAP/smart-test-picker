@@ -16,6 +16,40 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 class MultiTargetJoinFragmentsCommandTest {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void publicationDoesNotRequireTheLogicalMapModel(boolean paired) throws Exception {
+        var fixture = fixture("maven", false, "mapped");
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[] {
+                SmartTestPickerCli.class.getProtectionDomain().getCodeSource().getLocation(),
+                ExecutableCoverageMap.class.getProtectionDomain().getCodeSource().getLocation()}, getClass().getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("com.sap.oss.smarttestpicker.coverage.model.CoverageMap"))
+                    throw new ClassNotFoundException("Retired logical map model is unavailable");
+                if (!name.startsWith("com.sap.oss.smarttestpicker.")) return super.loadClass(name, resolve);
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> type = findLoadedClass(name);
+                    if (type == null) type = findClass(name);
+                    if (resolve) resolveClass(type);
+                    return type;
+                }
+            }
+        }) {
+            var constructor = loader.loadClass(JoinFragmentsCommand.class.getName()).getDeclaredConstructor();
+            constructor.setAccessible(true);
+            var out = new StringWriter(); var err = new StringWriter();
+            var args = new ArrayList<>(List.of("--output", root.resolve("map.gz").toString()));
+            args.addAll(paired ? List.of("--dir", fixture.pairs.toString(), "--expected-shards", "2")
+                    : List.of("--fragments-dir", fixture.fragments.toString(), "--assignments-dir", fixture.assignments.toString(),
+                            "--head-inventory", root.resolve("head.json").toString()));
+            int code = new CommandLine(constructor.newInstance()).setOut(new PrintWriter(out)).setErr(new PrintWriter(err))
+                    .execute(args.toArray(String[]::new));
+            assertEquals(0, code, err.toString());
+            var map = new ExecutableCoverageMapCodec().read(root.resolve("map.gz"));
+            assertEquals(Set.of(fixture.a, fixture.b), map.tests().keySet());
+            assertEquals(CoverageMapLifecycleState.PUBLISHED, map.lifecycleState());
+        }
+    }
     @TempDir Path root;
     private static final CoverageMapRevision REV = new CoverageMapRevision("a".repeat(40));
 
