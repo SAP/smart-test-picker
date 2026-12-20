@@ -44,6 +44,51 @@ class ExplicitPrSelectorFlowTest
 	private static final TestIdentity TEST = new TestIdentity("com.example.ServiceTest", "works");
 	@TempDir Path temporary;
 
+	@Test void executableSelectionWorksWithoutTheLogicalMapDecoder() throws Exception
+	{
+		Repo repo = repo(); String base = repo.head();
+		repo.write("src/main/java/com/example/Service.java", "package com.example; class Service {}");
+		repo.commit("production change"); String head = repo.head();
+		try (var loader = new java.net.URLClassLoader(new java.net.URL[] {
+				ExplicitPrSelectorFlow.class.getProtectionDomain().getCodeSource().getLocation(),
+				getClass().getProtectionDomain().getCodeSource().getLocation()}, getClass().getClassLoader()) {
+			@Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+				if (name.equals("com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec"))
+					throw new ClassNotFoundException("Retired logical map decoder is unavailable");
+				if (!name.startsWith("com.sap.oss.smarttestpicker.")) return super.loadClass(name, resolve);
+				synchronized (getClassLoadingLock(name)) {
+					Class<?> value = findLoadedClass(name);
+					if (value == null) value = findClass(name);
+					if (resolve) resolveClass(value);
+					return value;
+				}
+			}
+		}) {
+			var call = loader.loadClass(ExecutableSelectionCall.class.getName()).getMethod("select", Path.class, String.class, String.class);
+			assertEquals("SELECTED:[gradle::test::com.example.ServiceTest#works]", call.invoke(null, repo.root, base, head));
+		}
+	}
+
+	/** Executes the public API in a runtime that cannot load the retired decoder. */
+	public static final class ExecutableSelectionCall {
+		public static String select(Path root, String base, String head) throws Exception {
+			var test = new ExecutableTestIdentity(ExecutionTarget.parse("gradle::test"), TEST);
+			var shard = new ShardId("one");
+			var complete = new ExecutableCompleteness(Set.of(test), Set.of(test), Set.of(shard), Set.of(shard),
+					Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
+			var coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
+			var map = new ExecutableCoverageMap(3, new CoverageMapRevision(base), Instant.EPOCH,
+					new GeneratorProvenance("test", "test", "test", "17"), Map.of(test, coverage), List.of(), List.of(),
+					complete, new MapStatistics(1, 1, 0, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null);
+			Path file = root.resolve("native-map.json.gz");
+			new ExecutableCoverageMapCodec().write(map, file);
+			var result = new ExplicitPrSelectorFlow().selectExecutable(file.toFile(), root.toFile(),
+					ExecutableHeadTestInventory.atRevision(head, Set.of(test)), base, base, head, 10, List.of());
+			var output = result.output().orElseThrow(() -> new AssertionError(result.reason()));
+			return output.getStatus() + ":" + output.getSelectedExecutableTests();
+		}
+	}
+
 	@Test void freshExplicitPrBindsMapAndExplicitHead() throws Exception
 	{
 		Repo repo = repo(); String r1 = repo.head();
