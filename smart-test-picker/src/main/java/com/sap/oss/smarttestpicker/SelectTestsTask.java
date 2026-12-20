@@ -30,7 +30,7 @@ import org.gradle.api.GradleException;
 /**
  * Gradle task that selects tests impacted by code changes.
  *
- * <p>Thin Gradle wrapper over the authoritative schema-v2 selector flow.</p>
+ * <p>Thin Gradle wrapper over common selection, preserving executable ownership for schema v3.</p>
  *
  * <p>Output file: {@code build/selected-tests.json}</p>
  *
@@ -43,7 +43,7 @@ public abstract class SelectTestsTask extends DefaultTask
 	@Internal
 	public abstract RegularFileProperty getCoverageMapFile();
 
-	/** Exact JSON array of schema-v2 TestIdentity strings for the current head. */
+	/** Revision-bound logical (v2) or executable (v3) head inventory. */
 	@Internal
 	public abstract RegularFileProperty getHeadTestInventoryFile();
 
@@ -70,7 +70,7 @@ public abstract class SelectTestsTask extends DefaultTask
 	@Internal public abstract RegularFileProperty getExplicitResultFile();
 
 	/**
-	 * Main task action: delegates to the shared schema-v2 analyzer and selector.
+	 * Main task action: delegates to the shared analyzer and selector for the input schema.
 	 */
 	@TaskAction
 	public void select()

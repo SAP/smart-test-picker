@@ -7,8 +7,6 @@ import java.util.List;
 
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectorFlow;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventory;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventoryCodec;
 import com.sap.oss.smarttestpicker.selector.SelectionContext;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 
@@ -24,8 +22,7 @@ final class GradleExplicitPrSelection
 	static ExplicitPrSelectionResult select(File map, File inventoryFile, File projectDir,
 			String integration, String base, String head, int distance, List<String> triggers) throws Exception
 	{
-		HeadTestInventory inventory = new HeadTestInventoryCodec().read(inventoryFile);
-		return new ExplicitPrSelectorFlow().select(map, projectDir, inventory, integration, base, head,
+		return new ExplicitPrSelectorFlow().selectFiles(map, inventoryFile, projectDir, integration, base, head,
 				distance, triggers);
 	}
 
@@ -33,6 +30,11 @@ final class GradleExplicitPrSelection
 	{
 		SelectionOutput output = result.output().orElse(null);
 		SelectionContext context = result.context().orElse(null);
+		if (result.executableContext().isPresent()) {
+			var value = result.executableContext().orElseThrow();
+			return new Report(result.status().name(), result.reason(), output, value.map().revision().value(),
+					value.headRevision(), value.changedPaths(), value.changedClasses());
+		}
 		return new Report(result.status().name(), result.reason(), output,
 				context == null ? null : context.revision().value(), context == null ? null : context.headRevision(),
 				context == null ? null : context.changedPaths(), context == null ? null : context.changedClasses());

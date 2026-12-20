@@ -148,8 +148,9 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:root-generate-report:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | legacy |
 | `maven:root-generate-report:project` | ${project} | Read-only Maven injection: current Maven project. | legacy |
 | `maven:root-generate-report:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | legacy |
-| `maven:root-select-tests` | not applicable | Aggregator Mojo that runs test selection on the merged coverage map at the root level and writes Surefire includes files to each reactor module. Uses the merged test-coverage-map.json from the root project's target directory (produced by a prior baseline run with smart-test-picker profile). Writes selected-tests.json to root target plus a per-module selected-tests-surefire.txt so Surefire filters tests automatically. | 2; 3 via explicit PR flow |
-| `maven:root-select-tests:classLevelSelection` | false | Expand selection to whole test classes instead of individual methods. User property: `smartTestPicker.classLevelSelection`. | 2; 3 via explicit PR flow |
+| `maven:root-select-tests` | not applicable | Selects reactor tests through common policy. Schema 3 preserves executable targets and pins separate provider execution filters; schema 2 retains legacy includes files. | 2; 3 via explicit PR flow |
+| `maven:root-select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 2, 3 |
+| `maven:root-select-tests:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
 | `maven:root-select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
 | `maven:root-select-tests:integrationRevision` | unset; explicit PR mode is disabled unless configured | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 2; 3 via explicit PR flow |
 | `maven:root-select-tests:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 2; 3 via explicit PR flow |
@@ -158,7 +159,8 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:root-select-tests:project` | ${project} | Read-only Maven injection: current Maven project. | 2; 3 via explicit PR flow |
 | `maven:root-select-tests:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 2; 3 via explicit PR flow |
 | `maven:select-tests` | not applicable | Maven Mojo that selects tests impacted by code changes. Equivalent of the Gradle selectTests task. Reads the coverage map, detects git changes, and writes selected-tests.json plus a Surefire-compatible includes file. Usage: mvn smart-test-picker:select-tests | 2; 3 via explicit PR flow |
-| `maven:select-tests:classLevelSelection` | false | Expand selection to whole test classes instead of individual methods. User property: `smartTestPicker.classLevelSelection`. | 2; 3 via explicit PR flow |
+| `maven:select-tests:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and target routing. | 2, 3 |
+| `maven:select-tests:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
 | `maven:select-tests:coverageMapFile` | ${project.build.directory}/test-coverage-map.json | Coverage map input used for selection or report generation. | 2; 3 via explicit PR flow |
 | `maven:select-tests:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
 | `maven:select-tests:headTestInventoryFile` | ${project.build.directory}/head-test-inventory.json | Revision-bound inventory of runnable head tests used during selection. | 2; 3 via explicit PR flow |
@@ -170,8 +172,9 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:select-tests:projectDir` | ${project.basedir} | Read-only Maven injection: current module base directory. | 2; 3 via explicit PR flow |
 | `maven:select-tests:selectedTestsFile` | ${project.build.directory}/selected-tests.json | Selected-test JSON output or input, according to the selection/report goal. | 2; 3 via explicit PR flow |
 | `maven:select-tests:testClassesDir` | ${project.build.testOutputDirectory} | Compiled test-class directory used by legacy inventory/selection paths. | 2; 3 via explicit PR flow |
-| `maven:smart-test` | not applicable | Selects affected tests, forks verification for affected modules and generates legacy reports. | 2; 3 via explicit PR flow |
-| `maven:smart-test:classLevelSelection` | false | Expand selection to whole test classes instead of individual methods. User property: `smartTestPicker.classLevelSelection`. | 2; 3 via explicit PR flow |
+| `maven:smart-test` | not applicable | Schema 3 selects executable occurrences and verifies pinned provider executions without rewriting the baseline. Schema 2 retains forked verification and legacy reports. | 2; 3 via explicit PR flow |
+| `maven:smart-test:session` | ${session} | Read-only Maven injection: current session for effective provider discovery and native verification. | 2, 3 |
+| `maven:smart-test:classLevelSelection` | false | Expand legacy selection to whole test classes; native executable decisions are never widened. User property: `smartTestPicker.classLevelSelection`. | 2 |
 | `maven:smart-test:fullSuiteTriggers` | unset (no triggers) | File glob patterns whose changed paths force a full test suite. User property: `smartTestPicker.fullSuiteTriggers`. | 2; 3 via explicit PR flow |
 | `maven:smart-test:integrationRevision` | unset; explicit PR mode is disabled unless configured | Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. User property: `smartTestPicker.integrationRevision`. | 2; 3 via explicit PR flow |
 | `maven:smart-test:maxCommitDistance` | 500 | Maximum accepted distance from map revision to head before conservative full-suite selection. User property: `smartTestPicker.maxCommitDistance`. | 2; 3 via explicit PR flow |
@@ -202,10 +205,11 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 2, 3 (byte transport) |
 | `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 2, 3 |
 | `gradle-task:selectTests` | not applicable | Selects tests using the coverage map and Git changes; explicit PR mode requires three frozen revisions. | 2; 3 via explicit PR flow |
-| `gradle-task:smartTest` | not applicable | Executes the selected logical tests through a Gradle Test task. | 2 |
+| `gradle-task:smartTest` | not applicable | Schema 3 coordinates selected concrete Test targets with exact method filters; schema 2 uses the legacy synthetic Test task. Run after a separate selectTests invocation. | 2, 3 |
+| `gradle-task:validateGradleSelectedTests` | not applicable | Checks selection revision and exact target membership before any selected Test task runs. | 3 |
 | `gradle-task:validateGradleExecutableSelection` | not applicable | Checks assignment narrowing against the original effective Test selections before execution. | 3 |
 | `gradle:baseBranch` | main | The base branch used for change detection (e.g. "main", "develop"). The coverage map is generated against this branch and used as the diff baseline. | 2, 3; legacy where applicable |
-| `gradle:classLevelSelection` | false | When enabled, the smartTest task includes entire test classes instead of individual test methods. Use this for projects where test methods within a class depend on shared state or execution order. | 2, 3; legacy where applicable |
+| `gradle:classLevelSelection` | false | Expand legacy smartTest selection to whole classes. Native executable decisions are never widened. | 2; legacy where applicable |
 | `gradle:coverageCollector` | ASM | Accepts ASM or JACOCO, case-insensitively. | 2, 3; legacy where applicable |
 | `gradle:coverageExcludes` | empty | Additional ASM package prefixes to exclude. | 2, 3; legacy where applicable |
 | `gradle:coverageIncludes` | empty; schema-v3 mapping derives prefixes from production code sources | ASM package-prefix override. | 2, 3; legacy where applicable |

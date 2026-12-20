@@ -11,6 +11,10 @@ aggregation. Inventory follows the build's effective JUnit Platform selection. M
 assignments only narrow that selection and rejects a partial set of overloads sharing a method name.
 The CLI joins complete shards for one execution target and loads the published map for explicit PR
 selection. It does not discover tests or produce shard plans.
+CLI, Maven and Gradle explicit PR selection share the native executable selector. Target identity
+is retained through the decision and execution filters: a namesake in another module or Test task
+is not selected implicitly. New executable occurrences are mandatory even when their logical
+name already exists. The logical selected-tests list is a compatibility view only.
 
 ASM is the schema-v3 default on both tools; Maven schema-v1/v2 defaults to JaCoCo. Both prepared ASM paths derive their
 production scope, enforce code-source boundaries, and reject zero instrumentation. An otherwise

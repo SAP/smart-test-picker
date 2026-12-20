@@ -2,6 +2,30 @@
 
 Gradle plugin for regression test selection. Registers tasks that automate the full pipeline: coverage map generation, test selection, filtered test execution, and HTML reporting.
 
+## Native schema-v3 selection and execution
+
+Set `runtimeSchemaVersion = 3` and the frozen `integrationRevision`, `prBaseRevision`
+and `prHeadRevision` in `smartTestPicker`. Place the published map at
+`build/test-coverage-map.json`, then run `./gradlew selectTests` followed by a separate
+`./gradlew smartTest` invocation. No mapping assignment or collector is attached for
+these selection invocations. `mappingTestTasks` bounds the concrete Test targets; an
+empty scope includes all supported targets.
+
+`selectTests` generates an executable inventory from the targets' effective filters
+and delegates the decision to the common selector. `selectedExecutableTests` retains
+each task path; `selectedTests` is a logical compatibility view, not an execution filter.
+`smartTest` coordinates the original Test tasks with separate exact method filters.
+An identical test name in another target is not selected implicitly. Before execution,
+the head revision and each selected identity's membership in the original selection are
+checked again. Partial overloaded-method selections fail rather than broaden execution.
+`classLevelSelection` applies only to the legacy workflow, not native executable selection.
+`NONE` runs no tests; `FULL_SUITE` runs the scoped tasks with their original filters.
+The legacy schema-v2 synthetic `smartTest` workflow is unchanged.
+Executable results cannot be consumed by that legacy filter path: keep
+`runtimeSchemaVersion = 3` for both invocations.
+The root coordinates v3 selection even when the plugin is also applied to subprojects;
+their legacy `selectTests` and synthetic `smartTest` tasks are disabled for that invocation.
+
 ## Plugin Coordinates
 
 ```groovy
