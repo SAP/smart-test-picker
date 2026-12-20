@@ -284,6 +284,16 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			var selections = new java.util.TreeMap<String, GradleTestSelection>();
 			targets.forEach(task -> selections.put(task.getPath(), GradleTestSelection.capture(task)));
 			String inventoryRevision = selecting ? ext.getPrHeadRevision().getOrElse("UNKNOWN") : ext.getRevision().get();
+			TaskProvider<PrepareGradleSelectionTask> prepareSelection = selecting && GradleSelectedTests.requested(project, "selectTests")
+					? project.getTasks().register("prepareGradleSelection", PrepareGradleSelectionTask.class, task -> {
+						task.getIntegrationRevision().set(ext.getIntegrationRevision());
+						task.getPrBaseRevision().set(ext.getPrBaseRevision());
+						task.getPrHeadRevision().set(ext.getPrHeadRevision());
+						var selection = project.getTasks().named("selectTests", SelectTestsTask.class).get();
+						task.getSelectedTestsFile().set(selection.getSelectedTestsFile());
+						task.getResultFile().set(selection.getExplicitResultFile());
+					}) : null;
+			if (prepareSelection != null) executableInventory.configure(task -> task.dependsOn(prepareSelection));
 			if (selecting) {
 				GradleSelectedTests.useRootCoordinator(project);
 				if (GradleSelectedTests.requested(project, "generateSmartTestMapping"))
@@ -308,10 +318,14 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 				if (!part.getOutputFile().isPresent()) part.getOutputFile().set(owner.getLayout().getBuildDirectory()
 						.file("stp/executable-project-inventory.json"));
 				part.setRevision(inventoryRevision);
+				if (prepareSelection != null) part.dependsOn(prepareSelection);
 				part.getWorkspace().set(project.getLayout().getProjectDirectory());
 				owned.stream().sorted(java.util.Comparator.comparing(Test::getPath)).forEach(task -> {
 					part.addTarget(task, selections.get(task.getPath()));
-					task.getTestClassesDirs().getBuildDependencies().getDependencies(task).forEach(part::dependsOn);
+					task.getTestClassesDirs().getBuildDependencies().getDependencies(task).forEach(dependency -> {
+						part.dependsOn(dependency);
+						if (prepareSelection != null) dependency.dependsOn(prepareSelection);
+					});
 				});
 				executableInventory.get().dependsOn(part);
 				executableInventory.get().getProjectInventories().from(part.getOutputFile());

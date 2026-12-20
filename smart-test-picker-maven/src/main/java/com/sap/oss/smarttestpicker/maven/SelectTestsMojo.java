@@ -20,7 +20,6 @@ import org.apache.maven.project.MavenProject;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import com.sap.oss.smarttestpicker.selector.SchemaV2SelectorFlow;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
@@ -88,38 +87,24 @@ public class SelectTestsMojo extends AbstractMojo
 	@Override
 	public void execute() throws MojoExecutionException
 	{
+		MavenExplicitPrSelection.invalidate(selectedTestsFile, List.of(mavenProject));
 		SelectionOutput output;
-		if (MavenExplicitPrSelection.requested(integrationRevision, prBaseRevision, prHeadRevision))
+		ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(List.of(mavenProject), projectDir,
+				coverageMapFile, headTestInventoryFile, new File(selectedTestsFile.getParent(),
+				"explicit-pr-selection-result.json"), integrationRevision, prBaseRevision, prHeadRevision,
+				maxCommitDistance, fullSuiteTriggers,
+				new MavenExecutableSelection(new File(session.getExecutionRootDirectory()), List.of(mavenProject),
+						new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
+		if (explicit.status() == ExplicitPrSelectionStatus.ERROR)
+			throw new MojoExecutionException(explicit.reason());
+		if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 		{
-			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(List.of(mavenProject), projectDir,
-					coverageMapFile, headTestInventoryFile, new File(selectedTestsFile.getParent(),
-					"explicit-pr-selection-result.json"), integrationRevision, prBaseRevision, prHeadRevision,
-					maxCommitDistance, fullSuiteTriggers,
-					new MavenExecutableSelection(new File(session.getExecutionRootDirectory()), List.of(mavenProject),
-							new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
-			if (explicit.status() == ExplicitPrSelectionStatus.ERROR)
-				throw new MojoExecutionException(explicit.reason());
-			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
-			{
-				selectedTestsFile.delete();
-				new File(selectedTestsFile.getParent(), "selected-tests-surefire.txt").delete();
-				mavenProject.getProperties().remove("surefire.includesFile");
-				return;
-			}
-			output = explicit.output().orElseThrow();
+			selectedTestsFile.delete();
+			new File(selectedTestsFile.getParent(), "selected-tests-surefire.txt").delete();
+			mavenProject.getProperties().remove("surefire.includesFile");
+			return;
 		}
-		else
-		{
-			new File(selectedTestsFile.getParent(), "explicit-pr-selection-result.json").delete();
-			MavenHeadTestInventory.generate(List.of(mavenProject), headTestInventoryFile, getLog());
-			output = new SchemaV2SelectorFlow().select(
-				coverageMapFile,
-				headTestInventoryFile,
-				projectDir,
-				maxCommitDistance,
-				fullSuiteTriggers != null ? fullSuiteTriggers : List.of());
-		}
-
+		output = explicit.output().orElseThrow();
 		getLog().info("[SmartTestPicker] Status: " + output.getStatus() + " \u2014 " + output.getReason());
 
 		// Write selected-tests.json
@@ -137,22 +122,5 @@ public class SelectTestsMojo extends AbstractMojo
 			throw new MojoExecutionException("Failed to write selected tests file", e);
 		}
 
-		// Write Surefire includes file and inject property
-		if (output.getSelectedExecutableTests() != null) return; // Native provider filters are already target-specific.
-		try
-		{
-			File includesFile = new File(selectedTestsFile.getParent(), "selected-tests-surefire.txt");
-			SmartTestFilter.writeIncludesFile(output, includesFile, classLevelSelection);
-			if (includesFile.exists())
-			{
-				mavenProject.getProperties().setProperty("surefire.includesFile",
-						includesFile.getAbsolutePath());
-				getLog().info("[SmartTestPicker] Surefire includesFile set to: " + includesFile.getAbsolutePath());
-			}
-		}
-		catch (IOException e)
-		{
-			getLog().warn("[SmartTestPicker] Failed to write Surefire includes file: " + e.getMessage());
-		}
 	}
 }

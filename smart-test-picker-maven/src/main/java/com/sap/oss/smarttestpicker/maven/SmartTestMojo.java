@@ -36,7 +36,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import com.sap.oss.smarttestpicker.engine.ReportEngine;
-import com.sap.oss.smarttestpicker.selector.SchemaV2SelectorFlow;
 import com.sap.oss.smarttestpicker.mapper.ClassCoverageMetrics;
 import com.sap.oss.smarttestpicker.mapper.CoverageMap;
 import com.sap.oss.smarttestpicker.mapper.CoverageMapMetadata;
@@ -122,128 +121,31 @@ public class SmartTestMojo extends AbstractMojo
 	{
 		MavenProject root = findExecutionRoot();
 		File rootTarget = new File(root.getBuild().getDirectory());
-		MavenEngineLogger logger = new MavenEngineLogger(getLog());
-
-		// Step 1: Select tests from baseline coverage map
+		MavenExplicitPrSelection.invalidate(new File(rootTarget, "selected-tests.json"), reactorProjects);
 		File coverageMapFile = new File(rootTarget, "test-coverage-map.json");
-
-		// Pull from remote store if configured and local map doesn't exist
-		if (!coverageMapFile.exists() && remoteUrl != null && !remoteUrl.isEmpty())
-		{
-			getLog().info("[SmartTestPicker] Pulling coverage map from remote: " + remoteUrl);
-			try
-			{
-				RemoteStoreClient client = new RemoteStoreClient(remoteUrl, remoteUser, remotePassword);
-				byte[] data = client.pull("main");
-				if (data != null)
-				{
-					rootTarget.mkdirs();
-					Files.write(coverageMapFile.toPath(), data);
-					getLog().info("[SmartTestPicker] Pulled coverage map (" + data.length + " bytes)");
-				}
-				else
-				{
-					getLog().warn("[SmartTestPicker] No remote coverage map found");
-				}
-			}
-			catch (IOException e)
-			{
-				getLog().warn("[SmartTestPicker] Failed to pull remote map: " + e.getMessage());
-			}
-		}
-
-		if (!coverageMapFile.exists())
-		{
-			getLog().warn("[SmartTestPicker] No baseline coverage map found at: "
-					+ coverageMapFile.getAbsolutePath());
-			getLog().warn("[SmartTestPicker] Selection will fail open to the full suite");
-		}
-
-		List<File> testClassesDirs = new ArrayList<>();
-		List<File> testSourceDirs = new ArrayList<>();
-		for (MavenProject module : reactorProjects)
-		{
-			if ("pom".equals(module.getPackaging()))
-			{
-				continue;
-			}
-			File dir = new File(module.getBuild().getDirectory(), "test-classes");
-			if (dir.exists())
-			{
-				testClassesDirs.add(dir);
-			}
-			for (String srcRoot : module.getTestCompileSourceRoots())
-			{
-				File srcDir = new File(srcRoot);
-				if (srcDir.exists())
-				{
-					testSourceDirs.add(srcDir);
-				}
-			}
-		}
 
 		File headTestInventoryFile = new File(rootTarget, "head-test-inventory.json");
 		var executableSelection = new MavenExecutableSelection(root.getBasedir(), reactorProjects,
 				new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session);
 		SelectionOutput output;
-		if (MavenExplicitPrSelection.requested(integrationRevision, prBaseRevision, prHeadRevision))
+		ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
+				coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
+				integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers, executableSelection, getLog());
+		if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
+		if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 		{
-			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
-					coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
-					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers, executableSelection, getLog());
-			if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
-			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
-			{
-				getLog().warn("[SmartTestPicker] PR base is out of date — no selective execution performed");
-				return;
-			}
-			output = explicit.output().orElseThrow();
+			getLog().warn("[SmartTestPicker] PR base is out of date — no selective execution performed");
+			return;
 		}
-		else
-		{
-			new File(rootTarget, "explicit-pr-selection-result.json").delete();
-			MavenHeadTestInventory.generate(reactorProjects, headTestInventoryFile, getLog());
-			output = new SchemaV2SelectorFlow().select(
-				coverageMapFile,
-				headTestInventoryFile,
-				root.getBasedir(),
-				maxCommitDistance,
-				fullSuiteTriggers != null ? fullSuiteTriggers : List.of());
-		}
-
+		output = explicit.output().orElseThrow();
 		getLog().info("[SmartTestPicker] Status: " + output.getStatus() + " — " + output.getReason());
 
 		// Write selected-tests.json to root
 		File selectedTestsFile = new File(rootTarget, "selected-tests.json");
 		writeJson(selectedTestsFile, output);
 
-		// Step 2: Determine affected modules
-		Set<String> affectedModules = determineAffectedModules(output);
-		if (output.getSelectedExecutableTests() != null) {
-			// Native selection executes pinned provider configurations; never merge a v3 baseline through legacy codecs.
-			try { executableSelection.verify(lifecycleStarter, output); }
-			catch (RuntimeException failure) { throw new MojoExecutionException("Selected Maven execution failed", failure); }
-			return;
-		}
-
-		if (affectedModules.isEmpty() && "NONE".equals(output.getStatus()))
-		{
-			getLog().info("[SmartTestPicker] No tests to run — skipping build");
-			mergeCoverageMapsAndReport(root, rootTarget, selectedTestsFile, logger);
-			return;
-		}
-
-		// Step 3: Write includes files and fork Maven verify on affected modules
-		writeIncludesFiles(output);
-		cleanCoverageArtifactsForAffectedTests(output, affectedModules);
-
-		String moduleList = String.join(",", affectedModules);
-		getLog().info("[SmartTestPicker] Affected modules: " + moduleList);
-
-		forkMavenVerify(root.getBasedir(), moduleList);
-
-		// Step 4: Merge coverage maps + generate report. The mandatory selection is never pruned.
-		mergeCoverageMapsAndReport(root, rootTarget, selectedTestsFile, logger);
+		try { executableSelection.verify(lifecycleStarter, output); }
+		catch (RuntimeException failure) { throw new MojoExecutionException("Selected Maven execution failed", failure); }
 	}
 
 	/**
