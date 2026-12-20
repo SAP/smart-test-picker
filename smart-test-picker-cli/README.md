@@ -162,6 +162,12 @@ Supplying any explicit revision enables explicit PR mode and requires all three 
 inventory must be the authoritative complete logical or executable test set at the frozen head
 revision; a legacy revisionless array is rejected in this mode.
 
+For schema 3, selection retains the execution target throughout analysis. The result's
+`selectionOutput.selectedExecutableTests` is the authoritative sorted list; `selectedTests`
+is only its logical compatibility view. New target occurrences are mandatory even when a
+namesake test already exists in another target. Unmapped diagnostic keys are target-qualified,
+and setup coverage affects only head containers owned by that setup scope's target.
+
 **Map selection modes (`--prefer-map`):**
 
 - `nearest` (default) -- picks the cached map whose commitId is closest to HEAD. If both maps have equal distance, prefers remote (more complete, CI-generated).

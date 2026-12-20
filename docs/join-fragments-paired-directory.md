@@ -100,7 +100,7 @@ Coverage includes:
   preserving a previous map and cleaning its staging file.
 
 The mandatory-selection regression uses a real temporary Git repository, writes and re-reads the
-published map, and calls **`ExplicitPrSelectorFlow.select`**, not just its loader. With an empty
+published map, and calls **`ExplicitPrSelectorFlow.selectExecutable`**, not just its loader. With an empty
 source-code diff and a head inventory of three tests, exactly the assigned-but-unreported test is
 selected, with `ASSIGNED_NOT_REPORTED` in the selection output. The two healthy tests are not selected.
 The original fragment's bytes are also asserted unchanged.

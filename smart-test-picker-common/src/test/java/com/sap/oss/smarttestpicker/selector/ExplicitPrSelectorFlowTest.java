@@ -55,7 +55,7 @@ class ExplicitPrSelectorFlowTest
 		assertEquals(r2, context.headRevision());
 	}
 
-	@Test void schemaV3MapProjectsTaskAwareIdentityIntoExplicitSelection() throws Exception
+	@Test void schemaV3MapPreservesTaskAwareIdentityInExplicitSelection() throws Exception
 	{
 		Repo repo = repo(); String r0 = repo.head();
 		repo.write("src/main/java/com/example/Service.java", "package com.example; class Service { void changed() {} }");
@@ -72,11 +72,19 @@ class ExplicitPrSelectorFlowTest
 				CoverageMapLifecycleState.PUBLISHED, null);
 		Path mapFile = repo.root.resolve("schema-v3-map.json");
 		new ExecutableCoverageMapCodec().write(map, mapFile);
-		ExplicitPrSelectionResult result = new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.root.toFile(),
+		var legacy = new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.root.toFile(),
 				HeadTestInventory.atRevision(r1, List.of(TEST)), r0, r0, r1, 10, List.of());
+		assertEquals(ExplicitPrSelectionStatus.ERROR, legacy.status());
+		assertTrue(legacy.reason().contains("executable head inventory"));
+		var unsupported = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+				() -> new SchemaV2SelectorFlow().select(mapFile.toFile(), null, repo.root.toFile(), 10, List.of()));
+		assertTrue(unsupported.getMessage().contains("frozen PR revisions"));
+		ExplicitPrSelectionResult result = new ExplicitPrSelectorFlow().selectExecutable(mapFile.toFile(), repo.root.toFile(),
+				ExecutableHeadTestInventory.atRevision(r1, List.of(executable)), r0, r0, r1, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status());
 		assertEquals("SELECTED", result.output().orElseThrow().getStatus());
 		assertEquals(List.of(TEST.toString()), result.output().orElseThrow().getSelectedTests());
+		assertEquals(List.of(executable.toString()), result.output().orElseThrow().getSelectedExecutableTests());
 	}
 
 	@Test void schemaV3FailedOccurrenceSelectsLogicalIdentityDespiteMissingUnreachedEdge() throws Exception
@@ -100,11 +108,12 @@ class ExplicitPrSelectorFlowTest
 		Path mapFile = repo.root.resolve("failed-schema-v3-map.json");
 		new ExecutableCoverageMapCodec().write(map, mapFile);
 
-		var result = new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.root.toFile(),
-				HeadTestInventory.atRevision(r1, List.of(TEST)), r0, r0, r1, 10, List.of());
+		var result = new ExplicitPrSelectorFlow().selectExecutable(mapFile.toFile(), repo.root.toFile(),
+				ExecutableHeadTestInventory.atRevision(r1, List.of(failed, passed)), r0, r0, r1, 10, List.of());
 		assertEquals("SELECTED", result.output().orElseThrow().getStatus());
 		assertEquals(List.of(TEST.toString()), result.output().orElseThrow().getSelectedTests());
-		assertEquals("FAILED", result.output().orElseThrow().getUnmappedTests().get(TEST.toString()));
+		assertEquals(List.of(failed.toString()), result.output().orElseThrow().getSelectedExecutableTests());
+		assertEquals("FAILED", result.output().orElseThrow().getUnmappedTests().get(failed.toString()));
 	}
 
 	@Test void staleMapDiffIncludesIntegrationAndPrChangesAndIgnoresWorkspace() throws Exception

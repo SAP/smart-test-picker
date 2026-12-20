@@ -115,7 +115,7 @@ threads without an active leaf test. Workers capture a JUnit container during
 server startup. While that container is open, production hits are retained as
 class-level `CONTAINER` setup scopes affecting that test class, not assigned to
 the requesting leaf. The current
-[SchemaV2TestSelector](../../smart-test-picker-common/src/main/java/com/sap/oss/smarttestpicker/selector/SchemaV2TestSelector.java)
+[SchemaTestSelector](../../smart-test-picker-common/src/main/java/com/sap/oss/smarttestpicker/selector/SchemaTestSelector.java)
 selects **all head tests in each affected container** when a changed class
 intersects the scope; the executable selection bridge preserves these scopes.
 This is coarser than a leaf edge and conservative in the over-selection direction

@@ -75,7 +75,7 @@ This is the legacy indexed format, not the [streaming gzip v3 map](../docs/v3-ma
 
 ## Selection and policy (`selector/`, `policy/`)
 
-`TestSelector` implements the dual-granularity selection algorithm:
+The legacy `TestSelector` (not the revision-bound `SchemaTestSelector`) implements dual-granularity selection:
 
 1. Method-level match: if changed methods are known, select only tests covering those methods
 2. Safety fallback: if method-level produces zero hits for a class (method not in map), escalates to class-level for that class
@@ -84,7 +84,13 @@ This is the legacy indexed format, not the [streaming gzip v3 map](../docs/v3-ma
 `SelectionResult` wraps the outcome (FULL_SUITE, SELECTED, or NONE).
 `SelectionOutput` is the JSON model for `selected-tests.json`.
 
-The revision-bound selector validates map/inventory compatibility and projects executable schema-3 coverage conservatively to logical selection before expanding selected logical identities back to every exact executable inventory match. `CentralFailurePolicy` owns the bounded `CONTINUE`, `RUN_FULL_SUITE`, and `FAIL_BUILD` decision; CI adapters realize that decision.
+The revision-bound selector validates map/inventory compatibility and selects schema-3 executable
+identities directly, retaining target-owned coverage, setup scopes, unmapped entries and additions.
+`ExplicitPrSelectorFlow.selectExecutable` exposes the native result; `selectFiles` dispatches by
+map schema. The logical selected-tests list is derived only after the executable decision and must
+not be expanded back across the inventory. Maven, Gradle and CLI delegate selection to the same
+`SchemaTestSelector`. `CentralFailurePolicy` owns the bounded `CONTINUE`, `RUN_FULL_SUITE`, and
+`FAIL_BUILD` decision; CI adapters realize that decision.
 
 ## Remote Store and Local Cache (`store/`)
 

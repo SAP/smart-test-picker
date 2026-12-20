@@ -12,6 +12,14 @@ public final class SchemaV2SelectorFlow
 	public SelectionOutput select(File mapFile, File inventoryFile, File projectDir,
 			int maxCommitDistance, List<String> fullSuiteTriggers)
 	{
+		boolean executable = false;
+		try {
+			executable = mapFile != null && mapFile.isFile() && ExplicitPrSelectorFlow.schemaVersion(mapFile.toPath()) == 3;
+		} catch (IOException | RuntimeException ignored) {
+			// The legacy analyzer retains its existing fail-open policy for unreadable inputs.
+		}
+		if (executable)
+			throw new IllegalArgumentException("Schema-v3 selection requires executable inventory and frozen PR revisions; use ExplicitPrSelectorFlow");
 		HeadTestInventory inventory;
 		try
 		{
@@ -23,6 +31,6 @@ public final class SchemaV2SelectorFlow
 		}
 		SelectionAnalysisResult analysis = new SchemaV2SelectionAnalyzer().analyze(mapFile, projectDir,
 				inventory, maxCommitDistance, fullSuiteTriggers == null ? List.of() : fullSuiteTriggers);
-		return new SchemaV2TestSelector().select(analysis);
+		return new SchemaTestSelector().select(analysis);
 	}
 }

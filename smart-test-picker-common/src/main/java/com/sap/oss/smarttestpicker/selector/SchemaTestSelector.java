@@ -17,9 +17,58 @@ import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedTest;
 
-/** Pure schema-v2 mandatory-test policy. All ingress and change analysis belongs to the analyzer. */
-public final class SchemaV2TestSelector
+/** Shared schema-v2/v3 mandatory-test policy. All ingress and change analysis belongs to the analyzer. */
+public final class SchemaTestSelector
 {
+	/** Select executable occurrences independently, including target-owned setup coverage. */
+	public SelectionOutput selectExecutable(ExecutableSelectionContext context)
+	{
+		var map = context.map();
+		var head = context.headTests();
+		var mandatory = new TreeSet<com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity>();
+		map.tests().forEach((test, coverage) -> {
+			if (head.contains(test) && intersects(coverage.coveredClasses(), context.changedClasses())) mandatory.add(test);
+		});
+		var containers = new java.util.HashMap<OwnedContainer,
+				Set<com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity>>();
+		for (var test : head) containers.computeIfAbsent(new OwnedContainer(test.target(), test.test().className()),
+				ignored -> new TreeSet<>()).add(test);
+		for (SetupScope scope : map.setupScopes()) {
+			if (!intersects(scope.coveredClasses(), context.changedClasses())) continue;
+			for (TestContainer container : scope.affectedContainers()) {
+				var members = containers.get(new OwnedContainer(scope.owner(), container.binaryName()));
+				if (members == null || members.isEmpty()) return executableFullSuite("Setup scope " + scope.id()
+						+ " references absent head container " + scope.owner() + "::" + container.binaryName());
+				mandatory.addAll(members);
+			}
+		}
+		Map<String, String> unmapped = new TreeMap<>();
+		map.unmapped().forEach(value -> {
+			if (head.contains(value.test())) {
+				mandatory.add(value.test());
+				unmapped.put(value.test().toString(), value.reason().name());
+			}
+		});
+		for (var test : head) {
+			if (!map.completeness().expectedTests().contains(test)
+					|| context.changedTestContainers().contains(test.test().className())) mandatory.add(test);
+		}
+		SelectionOutput output = new SelectionOutput(mandatory.isEmpty() ? "NONE" : "SELECTED",
+				mandatory.isEmpty() ? "No mandatory tests selected" : mandatory.size() + " mandatory test(s) selected",
+				mandatory.stream().map(test -> test.test().toString()).distinct().sorted().toList(), unmapped);
+		output.setSelectedExecutableTests(mandatory.stream().map(Object::toString).toList());
+		output.setChangedClasses(new ArrayList<>(new TreeSet<>(context.changedClasses())));
+		return output;
+	}
+
+	static SelectionOutput executableFullSuite(String reason) {
+		SelectionOutput output = fullSuite(reason);
+		output.setSelectedExecutableTests(List.of());
+		return output;
+	}
+
+	private record OwnedContainer(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget target, String name) {}
+
 	public SelectionOutput select(SelectionAnalysisResult analysis)
 	{
 		if (analysis == null)
@@ -85,9 +134,19 @@ public final class SchemaV2TestSelector
 		}
 	}
 
-	private static boolean intersects(Set<String> left, Set<String> right)
+	private static boolean intersects(Set<String> coveredClasses, Set<String> changedClasses)
 	{
-		for (String value : left) if (right.contains(value)) return true;
+		for (String covered : coveredClasses)
+		{
+			if (changedClasses.contains(covered)) return true;
+			// Check enclosing class candidates, never dollar signs in package segments.
+			// Literal dollars in top-level class names deliberately match conservatively.
+			for (int boundary = covered.indexOf('$', covered.lastIndexOf('.') + 1);
+					boundary >= 0; boundary = covered.indexOf('$', boundary + 1))
+			{
+				if (changedClasses.contains(covered.substring(0, boundary))) return true;
+			}
+		}
 		return false;
 	}
 

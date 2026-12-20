@@ -31,6 +31,17 @@ Setup scopes carry class coverage and affected containers; executable scopes als
 target owner. Selection conservatively includes tests in those containers for relevant changes.
 Not every modeled setup kind is emitted by every collector.
 
+For schema-2 and schema-3 selection, a changed Java source identity matches its
+exact covered binary class name and nested names separated by a literal `$` in
+the class-name segment. For example, changing `example.Price` selects coverage of
+`example.Price$Rule`, including deeper, local and anonymous classes. The same rule
+applies to direct and setup coverage; setup expansion stays within its affected
+containers. Binary names in existing maps and source-derived `changedClasses`
+diagnostics are unchanged, so recollection is unnecessary. Selection is conservative:
+one changed file may select tests of unchanged nested siblings, and a separate
+top-level class with a literal `$` may also match. Exact source ownership of arbitrary
+additional top-level classes is not inferred.
+
 Completed, otherwise valid ASM target fragments absorb assigned identities absent from both mapped and
 unmapped as `COLLECTION_FAILED`. Maven and Gradle use the same audit/merge rule. The audit remains on
 the rewritten target fragment (and Maven evidence), not the generic joined map. It records

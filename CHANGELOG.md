@@ -40,6 +40,10 @@ All notable changes to this project will be documented in this file.
 - BREAKING: Java package root migrated from `io.github.ljubisap.smarttestpicker` to `com.sap.oss.smarttestpicker`. Consumers extending public APIs must update their imports.
 
 ### Fixed
+- Schema-v3 PR selection preserves execution targets, avoiding unrelated namesake tests and
+  selecting new target occurrences even when their logical test already exists in the map.
+- Schema-v2/v3 selection includes tests covering nested production classes when the enclosing
+  Java source changes, for both direct and setup coverage, without recollecting existing maps.
 - The shared JUnit adapter records unstarted method templates under disabled or aborted containers
   as `SKIPPED` on Maven and Gradle ASM, as well as directly disabled parameterized methods.
 - JaCoCo accounts for unstarted tests and method templates under skipped or aborted containers on

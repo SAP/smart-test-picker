@@ -63,8 +63,8 @@ It writes a temporary file in the destination directory, reads that file back fr
 2. Successful published-map validation and full record equality with the map to be written. This checks
    identities, per-test class/method sets, unmapped reasons, setup-scope contents and all metadata, not
    merely counts.
-3. Successful loading through `ExplicitPrSelectorFlow.selectionMap`, the same loader used by actual
-   explicit selection. Loading now streams the staged gzip map; selector policy is unchanged.
+3. Successful loading through the compatibility loader `ExplicitPrSelectorFlow.selectionMap`.
+   Native v3 selection uses `selectExecutable`, preserving targets throughout its decision.
    No fabricated repository or revision preflight is needed.
 
 Only then does an atomic replacement rename install the verified file. There is no non-atomic

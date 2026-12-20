@@ -80,3 +80,9 @@ destination. Any failure deletes staging and preserves an existing map.
 The CLI summary reports compressed `fileSizeBytes`, `uncompressedSizeBytes`, and the canonical
 map `checksum`. The explicit-PR selector recognizes gzip by its header, reads the schema with
 a streaming reader, and uses this v3 codec. Its legacy v2 load path is unchanged.
+
+Native v3 selection retains executable keys throughout the decision. Coverage and unmapped state
+are evaluated per occurrence; setup scope membership is bounded by both owner and container.
+New and deleted occurrences are computed against the complete executable head inventory. The
+sorted `selectedExecutableTests` result is authoritative; `selectedTests` is its deduplicated
+logical compatibility view. No map format change or recollection is required.
