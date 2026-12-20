@@ -71,7 +71,7 @@ public class GenerateReportsMojo extends AbstractMojo
 	public void execute() throws MojoExecutionException
 	{
 		if (schemaVersion != 3) throw new MojoExecutionException("Unsupported coverage schema: " + schemaVersion + "; only 3 is supported");
-		if (MavenCollectorDefaults.resolve(coverageCollector, schemaVersion)
+		if (MavenCollectorDefaults.resolve(coverageCollector)
 				== com.sap.oss.smarttestpicker.StpCollectorSelection.ASM) {
 			getLog().info("[SmartTestPicker] ASM mapping does not require JaCoCo XML reports");
 			return;

@@ -121,7 +121,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		if (shardId == null || shardId.isBlank()) throw new MojoExecutionException("smartTestPicker.shardId must not be blank");
 		ExecutionTarget target = validateRuntimeContext();
 		selectOutputs();
-		if (MavenCoverageCollectorBackend.selected(MavenCollectorDefaults.resolve(coverageCollector, schemaVersion))
+		if (MavenCoverageCollectorBackend.selected(MavenCollectorDefaults.resolve(coverageCollector))
 				== MavenCoverageCollectorBackend.ASM) {
 			finalizeAsm(target);
 			return;
