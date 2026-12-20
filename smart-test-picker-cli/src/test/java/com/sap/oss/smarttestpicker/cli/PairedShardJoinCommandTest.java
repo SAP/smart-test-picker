@@ -183,11 +183,15 @@ class PairedShardJoinCommandTest
 				directory.resolve("fragment-other.json").toString());
 	}
 
-	@Test void mixedTargetsFail() throws Exception
+	@Test void multipleTargetsWithCorrectAssignmentsAreAccepted() throws Exception
 	{
 		var other = new ExecutableTestIdentity(ExecutionTarget.parse("ant:other"), test(2).test());
 		writeAssignment(2, Set.of(other)); writeFragment(2, report(2, Map.of(other, coverage()), List.of(), true));
-		fails(run(), "Conflicting execution targets", list(1).toString(), list(2).toString());
+		Result result = run();
+		assertEquals(0, result.code(), result.error());
+		assertEquals(Set.of(test(1), other, test(3)), readMap().tests().keySet());
+		assertFalse(JsonParser.parseString(result.out()).getAsJsonObject().has("executionTarget"));
+		assertEquals(2, JsonParser.parseString(result.out()).getAsJsonObject().getAsJsonArray("executionTargets").size());
 	}
 
 	@Test void duplicateShardIdsUnderDifferentNamesFail() throws Exception

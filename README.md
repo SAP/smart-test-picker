@@ -10,6 +10,9 @@ coverage describes the observed executions, not every possible path through the 
 The schema-v3 workflow keeps build execution targets separate: inventory, assignment, mapping,
 aggregation, join and selection. A fragment is one shard's collection result; the published map is
 the validated join of the planned shards. Maps use a compact streaming gzip representation.
+Both CLI join modes publish one map containing multiple Maven execution targets or multiple Gradle
+Test tasks from the same build tool. Shard-local identity and setup ownership are checked before
+publication; equal logical test names in different targets remain separate occurrences.
 
 ## Requirements and boundaries
 

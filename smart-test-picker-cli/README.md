@@ -13,7 +13,10 @@ structures, not the streaming schema-v3 map. Remote push/pull transports bytes w
 
 ### join-fragments
 
-Joins schema-v3 shard fragments into one verified, published map for a single execution target.
+Joins schema-v3 shard fragments into one verified, published map, preserving all execution targets
+of one build tool. Multiple Maven modules or Gradle Test tasks need no opt-in; single-target Ant
+usage is unchanged. Mapped, unmapped and skipped identities must belong to their reporting shard,
+and each setup owner must be a target assigned to that shard.
 The paired-directory mode needs only the shard directory, its expected pair count, and an output path:
 
 ```bash
@@ -48,6 +51,10 @@ All four options in the separate-input example are required. The command prints 
 the production codec and selector loader before atomically replacing the destination. See
 [the contract and validation report](../docs/join-fragments-cli.md) for input rules, provenance,
 failure handling and measured results. This command does not change `select-tests` behavior.
+
+A single-target summary retains `"executionTarget": "maven:."`. A multi-target summary instead
+contains a sorted `"executionTargets": ["maven:module-a", "maven:module-b"]` array, including targets
+whose tests are only unmapped or skipped. The coverage-map wire format is unchanged.
 
 ### exec-to-xml
 

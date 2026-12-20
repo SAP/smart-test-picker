@@ -27,9 +27,14 @@ file. An output path that aliases any input is rejected. Keep the output outside
 
 The head inventory uses `ExecutableHeadTestInventoryCodec`; assignments and fragments use their
 production executable codecs. Assignment files supply the shard plan directly, without redistributing
-tests. All revisions must equal the head revision. All identity targets and setup-scope owners must
-agree, with conflicting source files named on failure. Any single execution target is supported,
-including `ant:sample` and `maven:.`; shard IDs are separate from that target.
+tests. All revisions must equal the head revision. Multiple execution targets from the same build
+tool are supported without opt-in, including multiple targets in one shard. Assignments must be an
+exact partition of the authoritative inventory. Every mapped, unmapped or skipped occurrence must
+belong to its reporting shard's assignment. Setup owners must belong to that shard's assigned
+targets; a target assigned only elsewhere cannot authorize a scope. Scope identity remains the
+pair of owner and scope ID, so two owners may use the same scope ID without losing their affected
+container associations. Errors name source files. Cross-build-tool maps are rejected. Single-target
+usage, including `ant:sample` and `maven:.`, is unchanged; shard IDs remain separate from targets.
 
 The inventory must be nonempty because this command has no target option and an empty inventory
 encodes no target. A matching empty shard assignment and empty fragment are permitted alongside a
@@ -93,7 +98,10 @@ The existing version provider's source-tree fallback remains `development`. No c
 guessed. `generatedAt` is the join's current UTC instant, so separate invocations need not have equal
 map checksums even with identical coverage inputs.
 
-The summary includes execution target, revision, completed shard count, mapped/unmapped test counts,
+The summary retains the string `executionTarget` for one target. For multiple targets it omits that
+field and emits a sorted, unique `executionTargets` array, including targets with only unmapped or
+explicitly skipped identities. For example: `"executionTargets": ["maven:module-a", "maven:module-b"]`.
+The other fields keep their types: revision, completed shard count, mapped/unmapped test counts,
 unmapped counts by reason, setup-scope count, distinct classes and methods, serialized byte size and
 checksum. Distinct classes include setup scopes; distinct methods are descriptor-qualified leaf
 coverage methods, since the setup-scope model contains classes rather than method sets. The printed
@@ -112,8 +120,9 @@ including its checksum field.
   Wrong-shard and unknown-shard `SKIPPED` entries fail with the source filename. A missing identity
   remains missing even alongside valid skipped evidence. Cross-shard skipped/mapped and
   skipped/unmapped overlaps still fail through the unchanged assignment validation.
-- Target conflicts in fragments, assignments, inventory, unmapped identities and scope ownership;
-  fragment/inventory and assignment/inventory revision conflicts.
+- Wrong-shard identities and setup owners, cross-build-tool conflicts and exact inventory partition;
+  fragment/inventory and assignment/inventory revision conflicts. Multi-target tests cover both
+  input modes, separate shards and a multi-target shard, coverage readback and distinct setup owners.
 - Malformed fragment, assignment and inventory files; directory entries; empty inventory; permitted
   matching empty shards; input/output alias protection.
 - Post-write byte corruption with and without a previous map, same-count changed coverage and changed
