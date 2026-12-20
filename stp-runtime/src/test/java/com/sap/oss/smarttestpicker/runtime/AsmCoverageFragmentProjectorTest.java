@@ -26,6 +26,25 @@ class AsmCoverageFragmentProjectorTest {
 	private static final Evidence ASM = new Evidence(EvidenceSource.ASM_METHOD_ENTRY, Certainty.OBSERVED);
 	private final AsmCoverageFragmentProjector projector = new AsmCoverageFragmentProjector();
 
+	@Test void executableProjectionOwnsMappedUnmappedAndSetupEntriesDirectly() {
+		var runtime = new RuntimeEventAggregator("run", "jvm");
+		run(runtime, test("pass", "example.Tests", "pass", ""), TestExecutionStatus.SUCCESSFUL,
+				method("example.Service", "work", "(I)V"));
+		run(runtime, test("skip", "example.Tests", "skip", ""), TestExecutionStatus.ABORTED);
+		runtime.recordSetup("example.Tests", false, method("example.Setup", "load", "()V"));
+		var target = com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("gradle::test");
+		var fragment = projector.project(runtime.snapshot(), FragmentProjectionConfig.v3("revision", "shard", target.toString()),
+				CollectorIntegrity.healthy()).fragment();
+		assertEquals(3, fragment.schemaVersion());
+		assertEquals(Set.of(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity.parse("gradle::test::example.Tests#pass")),
+				fragment.tests().keySet());
+		assertEquals(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity.parse("gradle::test::example.Tests#skip"),
+				fragment.unmapped().get(0).test());
+		assertEquals(UnmappedReason.SKIPPED, fragment.unmapped().get(0).reason());
+		assertEquals(target, fragment.setupScopes().get(0).owner());
+		assertTrue(fragment.collectionCompleted());
+	}
+
 	@Test void freeTextFeatureIsNotDroppedByProjection() {
 		RuntimeEventAggregator aggregator = new RuntimeEventAggregator("run", "jvm");
 		String name = "reads a.b; [value]/#path";
