@@ -196,6 +196,7 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `gradle-task:generateTestCoverageJson` | not applicable | Converts legacy per-test XML coverage into build/test-coverage-map.json. | legacy |
 | `gradle-task:generateTestReport` | not applicable | Renders the legacy coverage/selection HTML report. | legacy |
 | `gradle-task:pullCoverageMap` | not applicable | Downloads map bytes to the local cache using remoteStore configuration. | legacy, 3 (byte transport) |
+| `gradle-task:prepareGradleSelection` | not applicable | Dependency of selectTests: invalidates the previous decision and checks the required frozen revisions before inventory or compilation. | 3 |
 | `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 3 (byte transport) |
 | `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 3 |
 | `gradle-task:selectTests` | not applicable | Selects tests using the coverage map and Git changes; explicit PR mode requires three frozen revisions. | 3 |
