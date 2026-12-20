@@ -46,14 +46,6 @@ class CollectorCapabilitiesIntegrationTest {
         retain(module.resolve("target/stp"), saved.resolve("collected/stp"));
         retain(module.resolve("target/jacoco"), saved.resolve("collected/jacoco"));
         retain(module.resolve("target/surefire-reports"), saved.resolve("test-results"));
-        boolean direct = false;
-        // Never read a previous test run's retained evidence when deriving a capability.
-        try (var files = Files.walk(module.resolve("target/stp"))) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList()) {
-                var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-                if (json.has("tests") && json.has("schemaVersion") && json.get("schemaVersion").getAsString().equals("2")) direct = true;
-            }
-        }
         Path stp = module.resolve("target/stp");
         Result finalized = run(fixture, collector, "-pl", "module-b", PLUGIN + "generate-reports",
                 PLUGIN + "generate-coverage-fragment", "-DsmartTestPicker.executionTarget=maven:module-b",
@@ -82,7 +74,7 @@ class CollectorCapabilitiesIntegrationTest {
                 leaf.getAsJsonArray("classes").toString().contains("example.OverloadedService"),
                 methods.contains("example.ImplicitException#length"), setup,
                 methods.contains("example.OverloadedService#value(Ljava/lang/String;)Ljava/lang/String;")
-                        && !methods.contains("example.OverloadedService#value(I)I"), direct);
+                        && !methods.contains("example.OverloadedService#value(I)I"));
         Files.writeString(saved.resolve("observed.txt"), observed + "\n");
         System.out.println("Maven " + collector + " observed: " + observed);
         assertEquals(observed, MavenCoverageCollectorBackend.valueOf(collector).capabilities());

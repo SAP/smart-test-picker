@@ -12,8 +12,7 @@ package com.sap.oss.smarttestpicker;
  * @param exactMethodCoverage a leaf fragment records an entered production method even when an implicit exception prevents its exit probe
  * @param setupScopes a fragment retains setup-only production coverage in an explicitly owned setup scope, not merely a raw setup session
  * @param descriptorAwareMethods fragment method identities retain JVM parameter and return descriptors, distinguishing exercised and unexercised overloads
- * @param directSchemaV2Fragment a supported collection-only run emits a schema-v2 fragment before any report conversion or fragment-assembly task
  */
 public record CollectorCapabilities(boolean classCoverage, boolean exactMethodCoverage,
-		boolean setupScopes, boolean descriptorAwareMethods, boolean directSchemaV2Fragment) {
+		boolean setupScopes, boolean descriptorAwareMethods) {
 }

@@ -20,7 +20,7 @@ final class AsmCoverageCollectorBackend implements GradleCoverageCollectorBacken
 	@Override public CoverageCollectorType type() { return CoverageCollectorType.ASM; }
 
 	@Override public CollectorCapabilities capabilities() {
-		return new CollectorCapabilities(true, true, true, true, true);
+		return new CollectorCapabilities(true, true, true, true);
 	}
 
 	@Override

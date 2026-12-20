@@ -74,7 +74,7 @@ class GradleCollectorBackendFunctionalTest {
 				leaf.getAsJsonArray("classes").toString().contains("example.OverloadedService"),
 				methods.contains("example.ImplicitException#length"), setup,
 				methods.contains("example.OverloadedService#value(Ljava/lang/String;)Ljava/lang/String;")
-						&& !methods.contains("example.OverloadedService#value(I)I"), !jacoco);
+						&& !methods.contains("example.OverloadedService#value(I)I"));
 		Files.writeString(saved.resolve("observed.txt"), observed + "\n");
 		System.out.println("Gradle " + collector + " observed: " + observed);
 		assertEquals(observed, jacoco ? new JacocoCoverageCollectorBackend(null).capabilities()
