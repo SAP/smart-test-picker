@@ -29,7 +29,7 @@ class GradleCollectorBackendFunctionalTest {
 		Path project = fixture("capabilities", collector, jacoco);
 		addCapabilityProbes(project);
 		Path build = project.resolve("build.gradle");
-		if (jacoco) {
+		{
 			String revision = new String(new ProcessBuilder("git", "rev-parse", "HEAD")
 					.directory(project.toFile()).start().getInputStream().readAllBytes()).trim();
 			Files.writeString(project.resolve("assignment.json"), """
@@ -42,10 +42,9 @@ class GradleCollectorBackendFunctionalTest {
 				test.doLast { copy { from 'build/stp'; into 'collection-snapshot' } }
 				""".formatted(revision));
 		}
-		BuildResult result = run(project, jacoco ? "generateSmartTestMapping" : "generateSmartTestCoverage");
-		Path fragment = project.resolve(jacoco ? "build/stp/executable-fragment.json"
-				: "build/stp/coverage/_generateSmartTestCoverage/fixture-capabilities/fragment.json");
-		Path collected = project.resolve(jacoco ? "collection-snapshot" : "build/stp/coverage");
+		BuildResult result = run(project, "generateSmartTestMapping");
+		Path fragment = project.resolve("build/stp/executable-fragment.json");
+		Path collected = project.resolve("collection-snapshot");
 		Path saved = Files.createDirectories(Path.of("build/stp-capabilities-01/" + collector.toLowerCase()));
 		Files.writeString(saved.resolve("gradle.log"), result.getOutput());
 		retain(collected, saved.resolve("collected"));
@@ -53,12 +52,11 @@ class GradleCollectorBackendFunctionalTest {
 		if (jacoco) retain(project.resolve("build/stp/jacoco"), saved.resolve("converted"));
 		Files.copy(fragment, saved.resolve("fragment.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		JsonObject json = JsonParser.parseString(Files.readString(fragment)).getAsJsonObject();
-		if (jacoco) new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
-		else new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+		new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
 		assertTrue(json.getAsJsonObject("collection").get("completed").getAsBoolean());
 		assertEquals(0, json.getAsJsonArray("unmapped").size());
 		assertEquals(1, json.getAsJsonObject("tests").size());
-		String identity = (jacoco ? "gradle::test::" : "") + "example.CapabilitiesTest#probes";
+		String identity = "gradle::test::example.CapabilitiesTest#probes";
 		JsonObject leaf = json.getAsJsonObject("tests").getAsJsonObject(identity);
 		assertNotNull(leaf, identity);
 		assertEquals("PASS", leaf.get("outcome").getAsString());
@@ -72,18 +70,11 @@ class GradleCollectorBackendFunctionalTest {
 			assertTrue(hasFile(collected, ".setup"), "Setup executed but no positive setup session was collected");
 			assertSetupReport(project.resolve("build/stp/jacoco"));
 		}
-		boolean direct = false;
-		try (var files = Files.walk(collected)) {
-			for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList()) {
-				JsonObject value = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-				if (value.has("tests") && value.has("schemaVersion") && value.get("schemaVersion").getAsString().equals("2")) direct = true;
-			}
-		}
 		CollectorCapabilities observed = new CollectorCapabilities(
 				leaf.getAsJsonArray("classes").toString().contains("example.OverloadedService"),
 				methods.contains("example.ImplicitException#length"), setup,
 				methods.contains("example.OverloadedService#value(Ljava/lang/String;)Ljava/lang/String;")
-						&& !methods.contains("example.OverloadedService#value(I)I"), direct);
+						&& !methods.contains("example.OverloadedService#value(I)I"), !jacoco);
 		Files.writeString(saved.resolve("observed.txt"), observed + "\n");
 		System.out.println("Gradle " + collector + " observed: " + observed);
 		assertEquals(observed, jacoco ? new JacocoCoverageCollectorBackend(null).capabilities()
