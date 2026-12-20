@@ -104,9 +104,8 @@ public abstract class SmartTestPickerExtension
 	public abstract Property<String> getPrHeadRevision();
 
 	/**
-	 * When enabled, the smartTest task includes entire test classes instead of
-	 * individual test methods. Use this for projects where test methods within
-	 * a class depend on shared state or execution order.
+	 * Retained for independent legacy reporting. Native executable selection does not
+	 * use this property and never widens the target-qualified decision.
 	 *
 	 * @return the class-level selection property (default: false)
 	 */

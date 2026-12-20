@@ -123,6 +123,7 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `maven:prepare-reactor-executable-mapping:reactorProjects` | ${reactorProjects} | Read-only Maven injection: active reactor projects. | 3 |
 | `maven:prepare-reactor-executable-mapping:reactorRoot` | Maven execution root | Canonical reactor root used to derive stable module-relative execution targets. User property: `smartTestPicker.reactorRoot`. | 3 |
 | `maven:prepare-reactor-executable-mapping:revision` | unset; required for mapping | Exact source revision to which the assignment and fragment must be bound. User property: `smartTestPicker.revision`. | 3 |
+| `maven:prepare-reactor-executable-mapping:schemaVersion` | 3 | Coverage schema; unsupported or malformed values reject before preparation can override them. User property: `smartTestPicker.schemaVersion`. | 3 |
 | `maven:prepare-reactor-executable-mapping:session` | ${session} | Read-only Maven injection: current Maven session. | 3 |
 | `maven:prepare-reactor-executable-mapping:shardId` | unset; required for mapping | Shard identifier that must match the assignment and all collected fragments. User property: `smartTestPicker.shardId`. | 3 |
 | `maven:prepare-reactor-executable-mapping:testFilter` | unset (no additional narrowing) | Additional narrowing filter applied after the provider's effective test selection. User property: `smartTestPicker.testFilter`. | 3 |

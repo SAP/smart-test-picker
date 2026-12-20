@@ -54,7 +54,7 @@ import com.sap.oss.smarttestpicker.mapper.CoverageMapperJaxb;
 @Mojo(name = "generate-coverage-fragment", defaultPhase = LifecyclePhase.VERIFY)
 public class GenerateCoverageFragmentMojo extends AbstractMojo
 {
-	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM} for schema 3, {@code JACOCO} for legacy schemas. */
+	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM}. */
 	@Parameter(property = "smartTestPicker.coverageCollector")
 	private String coverageCollector;
 	/** Directory containing per-test JaCoCo session execution data. Default: {@code ${project.build.directory}/jacoco}. */

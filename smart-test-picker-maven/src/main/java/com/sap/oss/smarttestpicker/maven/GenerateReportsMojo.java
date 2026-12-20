@@ -29,7 +29,7 @@ import com.sap.oss.smarttestpicker.engine.ExecToXmlEngine;
 @Mojo(name = "generate-reports", defaultPhase = LifecyclePhase.VERIFY)
 public class GenerateReportsMojo extends AbstractMojo
 {
-	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM} for schema 3, {@code JACOCO} for legacy schemas. */
+	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM}; conversion requires explicit {@code JACOCO}. */
 	@Parameter(property = "smartTestPicker.coverageCollector")
 	private String coverageCollector;
 
