@@ -20,6 +20,47 @@ import static org.junit.jupiter.api.Assertions.*;
 class GradleExecutableRoutingFunctionalTest {
 	@TempDir Path temporary;
 
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.CsvSource({"help,default", "test,default", "build,default", "help,3", "test,3", "build,3"})
+	void ordinaryBuildDoesNotActivateMapping(String operation, String schema) throws Exception {
+		Path project = discoveryFixture("ordinary-" + operation + "-" + schema);
+		var args = new java.util.ArrayList<>(List.of(operation, "--configuration-cache", "--configuration-cache-problems=fail"));
+		if (!schema.equals("default")) args.add("-Dstp.schemaVersion=" + schema);
+		for (int run = 0; run < 2; run++) {
+			var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath().withArguments(args).build();
+			assertNotNull(result.task(":" + operation));
+			if (run == 1) assertTrue(result.getOutput().contains("Reusing configuration cache"), result.getOutput());
+			assertNull(result.task(":generateSmartTestMapping"));
+			assertFalse(Files.exists(project.resolve("build/stp/executable-fragment.json")));
+			assertFalse(Files.exists(project.resolve("build/executable-head-test-inventory.json")));
+		}
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"1", "2", "4", "invalid"})
+	void ordinaryBuildRejectsUnsupportedCoverageSchema(String schema) throws Exception {
+		Path project = discoveryFixture("unsupported-" + schema);
+		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
+				.withArguments("help", "-Dstp.schemaVersion=" + schema).buildAndFail();
+		assertTrue(result.getOutput().contains("Unsupported coverage schema"), result.getOutput());
+		assertTrue(result.getOutput().contains(schema), result.getOutput());
+	}
+
+	@Test void explicitMappingRequiresAssignmentButDiscoveryDoesNot() throws Exception {
+		Path project = discoveryFixture("operation-boundary");
+		String revision = command(project, "git", "rev-parse", "HEAD").trim();
+		var failed = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
+				.withArguments("generateSmartTestMapping", "-Dstp.revision=" + revision).buildAndFail();
+		assertTrue(failed.getOutput().contains("executableAssignment"), failed.getOutput());
+		assertNull(failed.task(":test"));
+		GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
+				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.revision=" + revision).build();
+		var inventory = new ExecutableHeadTestInventoryCodec().read(project.resolve("build/executable-head-test-inventory.json").toFile());
+		assertFalse(inventory.runnableTests().isEmpty());
+		assertTrue(inventory.runnableTests().stream().allMatch(id -> id.test().methodName().equals("same")));
+		assertFalse(Files.exists(project.resolve("build/stp/executable-fragment.json")));
+	}
+
 	@Test void discoversScopedTaskAwareInventoryWithoutAssignmentOrCoverage() throws Exception {
 		Path project = discoveryFixture("discovery");
 		String revision = command(project, "git", "rev-parse", "HEAD").trim();
