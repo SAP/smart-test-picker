@@ -44,13 +44,13 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
         Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor"));
         String revision = initializeGit(fixture);
         Path assignment = fixture.resolve("assignment.json");
-        Files.writeString(assignment, executableAssignmentAtRevision(revision, "maven:module-a::a.ATests#first"));
+        Files.writeString(assignment, executableAssignmentAtRevision(revision, "maven:module-a::a.ATests#a1"));
         Path fragment = fixture.resolve("target/fragment.json");
         Result run = maven(fixture, PLUGIN + "prepare-reactor-executable-mapping", "test",
                 "-DsmartTestPicker.schemaVersion=" + schema, "-DsmartTestPicker.revision=" + revision,
                 "-DsmartTestPicker.testsFile=" + assignment, "-DsmartTestPicker.fragmentOutput=" + fragment);
         assertNotEquals(0, run.exitCode(), run.output());
-        assertTrue(run.output().contains("schema") && run.output().contains(schema), run.output());
+        assertTrue(run.output().contains("Unsupported coverage schema: " + schema), run.output());
         assertFalse(Files.exists(fragment));
         assertFalse(Files.exists(fixture.resolve("module-a/target/surefire-reports")), run.output());
     }
