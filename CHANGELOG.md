@@ -42,6 +42,10 @@ All notable changes to this project will be documented in this file.
 - BREAKING: Java package root migrated from `io.github.ljubisap.smarttestpicker` to `com.sap.oss.smarttestpicker`. Consumers extending public APIs must update their imports.
 
 ### Fixed
+- Native schema-v3 selection includes all current tests in a changed Java test source's outer and
+  nested binary classes, even when the outer class has no direct tests. File-level selection keeps
+  method signatures and each runnable execution target; maps with correct nested identities need
+  no recollection.
 - Native Gradle selection and execution support strict configuration-cache storage and reuse,
   track replacement map/inventory inputs, and revalidate selection at consecutive PR revisions.
 - CLI publication verifies every reported identity and setup owner against its own shard assignment,

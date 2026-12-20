@@ -16,6 +16,11 @@ CLI, Maven and Gradle explicit PR selection share the native executable selector
 is retained through the decision and execution filters: a namesake in another module or Test task
 is not selected implicitly. New executable occurrences are mandatory even when their logical
 name already exists. The logical selected-tests list is a compatibility view only.
+Native v3 selection includes all current direct and nested tests in a changed Java test source's
+binary family, including siblings and arbitrary nesting depth. This file-level rule does not
+require a production coverage edge or a direct test on the outer class. Shared sources select
+every runnable target occurrence; deleted identities are excluded. Production-only changes
+retain target-specific coverage and setup rules.
 Native Gradle `selectTests` and `smartTest` run as separate invocations with strict configuration
 caching. Selection reads current file inputs; execution validates the frozen head and effective
 target membership again. Configuration-cache hits do not bypass those checks.

@@ -51,7 +51,7 @@ public final class SchemaTestSelector
 		});
 		for (var test : head) {
 			if (!map.completeness().expectedTests().contains(test)
-					|| context.changedTestContainers().contains(test.test().className())) mandatory.add(test);
+					|| intersects(Set.of(test.test().className()), context.changedTestContainers())) mandatory.add(test);
 		}
 		SelectionOutput output = new SelectionOutput(mandatory.isEmpty() ? "NONE" : "SELECTED",
 				mandatory.isEmpty() ? "No mandatory tests selected" : mandatory.size() + " mandatory test(s) selected",
