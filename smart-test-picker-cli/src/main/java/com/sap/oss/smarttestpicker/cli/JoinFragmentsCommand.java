@@ -403,7 +403,6 @@ public final class JoinFragmentsCommand implements Callable<Integer>
 			{
 				throw new IllegalArgumentException("Written map differs from joined map (identities, coverage, scopes or metadata)");
 			}
-			ExplicitPrSelectorFlow.selectionMap(staged);
 			JsonObject summary = summary(actual, targets, Files.size(staged), decoded.checksum(), decoded.uncompressedBytes());
 			// No non-atomic fallback: a failed publication must preserve an existing map.
 			Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
