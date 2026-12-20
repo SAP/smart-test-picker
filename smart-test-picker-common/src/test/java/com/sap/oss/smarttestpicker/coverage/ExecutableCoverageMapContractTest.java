@@ -28,8 +28,6 @@ import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.validation.CoverageMapValidationException;
@@ -124,25 +122,22 @@ class ExecutableCoverageMapContractTest
 				() -> new ExecutableCoverageFragmentCodec().deserialize(json.getBytes(StandardCharsets.UTF_8)));
 	}
 
-	@Test void v2AndV3ReadersRejectTheOtherVersion() throws Exception
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"1", "2", "4", "null", "\"3\"", "3.5", "{}", "[]", "true", "missing"})
+	void nativeReadersRejectUnsupportedOrMalformedSchemaMetadata(String schema) throws Exception
 	{
 		var file = directory.resolve("map.gz");
-		new ExecutableCoverageMapCodec().write(map(Map.of(COMMON, covered("ClassA")), List.of(), complete(Set.of(COMMON))), file);
-		byte[] v3Map = java.nio.file.Files.readAllBytes(file);
-		assertThrows(CoverageMapValidationException.class, () -> new CoverageMapCodec().deserialize(v3Map));
-		try (var output = new java.util.zip.GZIPOutputStream(java.nio.file.Files.newOutputStream(file)))
-		{
-			output.write("{\"schemaVersion\":2}".getBytes(StandardCharsets.UTF_8));
+		try (var output = new java.util.zip.GZIPOutputStream(java.nio.file.Files.newOutputStream(file))) {
+			output.write((schema.equals("missing") ? "{}" : "{\"schemaVersion\":" + schema + "}").getBytes(StandardCharsets.UTF_8));
 		}
-		assertThrows(CoverageMapValidationException.class,
-				() -> new ExecutableCoverageMapCodec().read(file));
-		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+		assertThrows(CoverageMapValidationException.class, () -> new ExecutableCoverageMapCodec().read(file));
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(3,
 				REVISION, SHARD, Map.of(COMMON, covered("ClassA")), List.of(), List.of(), true);
-		byte[] v3Fragment = new ExecutableCoverageFragmentCodec().serialize(fragment);
-		assertThrows(CoverageMapValidationException.class, () -> new CoverageFragmentCodec().deserialize(v3Fragment));
-		String v2Fragment = new String(v3Fragment, StandardCharsets.UTF_8).replace("\"schemaVersion\":3", "\"schemaVersion\":2");
-		assertThrows(CoverageMapValidationException.class,
-				() -> new ExecutableCoverageFragmentCodec().deserialize(v2Fragment.getBytes(StandardCharsets.UTF_8)));
+		var codec = new ExecutableCoverageFragmentCodec();
+		String json = new String(codec.serialize(fragment), StandardCharsets.UTF_8);
+		String invalid = schema.equals("missing") ? json.replace("\"schemaVersion\":3,", "")
+				: json.replace("\"schemaVersion\":3", "\"schemaVersion\":" + schema);
+		assertThrows(IllegalArgumentException.class, () -> codec.deserialize(invalid.getBytes(StandardCharsets.UTF_8)));
 	}
 
 	@Test void publicationRequiresExactExecutableAccounting()
