@@ -24,7 +24,7 @@ class NativeAggregationBoundaryIntegrationTest {
         Path assignment = root.resolve("assignment.json");
         Files.writeString(assignment, """
                 {"version":1,"revision":"reactor-revision","shardId":"reactor-shard","tests":[
-                "maven:module-a::a.ATests#a1","maven:module-b::b.BTests#b1"]}
+                "maven:module-a::a.ATests#a1","maven:module-b::b.BTests#b2"]}
                 """);
         Path fragment = root.resolve("target/aggregate.json"), evidence = root.resolve("target/evidence.json");
         String[] options = {"-DsmartTestPicker.testsFile=" + assignment,
@@ -36,7 +36,7 @@ class NativeAggregationBoundaryIntegrationTest {
         assertEquals(0, mapped.exitCode(), mapped.output());
         var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
         assertTrue(decoded.collectionCompleted());
-        assertEquals(Set.of("maven:module-a::a.ATests#a1", "maven:module-b::b.BTests#b1"),
+        assertEquals(Set.of("maven:module-a::a.ATests#a1", "maven:module-b::b.BTests#b2"),
                 decoded.tests().keySet().stream().map(Object::toString).collect(java.util.stream.Collectors.toSet()));
         byte[] accepted = Files.readAllBytes(fragment), acceptedEvidence = Files.readAllBytes(evidence);
         var rerun = aggregate(root, options);
@@ -60,14 +60,14 @@ class NativeAggregationBoundaryIntegrationTest {
                 case "revision" -> { data.addProperty("revision", "wrong"); Files.writeString(input, data.toString()); }
                 case "shard" -> { data.addProperty("shardId", "wrong"); Files.writeString(input, data.toString()); }
                 case "incomplete" -> { data.getAsJsonObject("collection").addProperty("completed", false); Files.writeString(input, data.toString()); }
-                case "foreign-owner" -> Files.writeString(input, original.replace("maven:module-b::b.BTests#b1", "maven:module-a::a.ATests#a1"));
-                case "unexpected" -> Files.writeString(input, original.replace("b.BTests#b1", "b.BTests#outside"));
+                case "foreign-owner" -> Files.writeString(input, original.replace("maven:module-b::b.BTests#b2", "maven:module-a::a.ATests#a1"));
+                case "unexpected" -> Files.writeString(input, original.replace("b.BTests#b2", "b.BTests#outside"));
                 case "evidence-revision" -> { audit.addProperty("revision", "wrong"); Files.writeString(proof, audit.toString()); }
                 case "evidence-shard" -> { audit.addProperty("shardId", "wrong"); Files.writeString(proof, audit.toString()); }
                 case "evidence-target" -> { audit.addProperty("executionTarget", "maven:other"); Files.writeString(proof, audit.toString()); }
-                case "evidence-build-tool" -> { audit.addProperty("buildTool", "gradle"); Files.writeString(proof, audit.toString()); }
-                case "evidence-overlap" -> { audit.getAsJsonArray("NON_EXECUTED").add("maven:module-b::b.BTests#b1"); Files.writeString(proof, audit.toString()); }
-                case "evidence-foreign-owner" -> Files.writeString(proof, originalProof.replace("maven:module-b::b.BTests#b1", "maven:module-a::a.ATests#a1"));
+                case "evidence-build-tool" -> { audit.addProperty("executionTarget", "gradle::test"); Files.writeString(proof, audit.toString()); }
+                case "evidence-overlap" -> { audit.getAsJsonArray("NON_EXECUTED").add("maven:module-b::b.BTests#b2"); Files.writeString(proof, audit.toString()); }
+                case "evidence-foreign-owner" -> Files.writeString(proof, originalProof.replace("maven:module-b::b.BTests#b2", "maven:module-a::a.ATests#a1"));
                 default -> throw new AssertionError(fault);
             }
             var rejected = aggregate(root, options);
