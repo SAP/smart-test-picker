@@ -69,7 +69,7 @@ public final class ExplicitPrSelectorFlow
 					inventory.runnableTests(), Set.of(), Set.of(), Set.of());
 			if (preflight.status() == RevisionPreflightStatus.FULL_SUITE)
 				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(preflight.reason()), fallbackContext);
-			var source = new SchemaV2SelectionAnalyzer().explicitChanges(projectDir,
+			var source = new FrozenRevisionChanges().explicitChanges(projectDir,
 					preflight.effectiveInterval().orElseThrow(), triggers);
 			if (source.unsafeReason() != null)
 				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(source.unsafeReason()), fallbackContext);
