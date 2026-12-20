@@ -129,7 +129,7 @@ class AsmReactorScopeIntegrationTest {
 	}
 	private static Path prepare(Path temp) throws Exception { return copyFixture("schema-v3-reactor", temp.resolve("reactor")); }
 	private static void install(Path fixture) throws Exception {
-		Result result = maven(fixture, "install", "-DskipTests", "-Djacoco.skip=true");
+		Result result = maven(fixture, "package", "install:install", "-DskipTests", "-Djacoco.skip=true");
 		assertEquals(0, result.exitCode(), result.output());
 	}
 	private static void assignment(Path fixture, String... tests) throws Exception {

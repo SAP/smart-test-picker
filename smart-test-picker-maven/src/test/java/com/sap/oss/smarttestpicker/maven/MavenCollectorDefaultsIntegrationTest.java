@@ -111,7 +111,7 @@ class MavenCollectorDefaultsIntegrationTest {
 
     private Path fixture() throws Exception {
         Path root = copyFixture("schema-v3-reactor", temporary.resolve("reactor")).toRealPath();
-        var prepared = maven(root, "install", "-DskipTests", "-Djacoco.skip=true");
+        var prepared = maven(root, "package", "install:install", "-DskipTests", "-Djacoco.skip=true");
         assertEquals(0, prepared.exitCode(), prepared.output());
         Files.writeString(root.resolve("assignment.json"), """
                 {"version":1,"revision":"reactor-revision","shardId":"reactor-shard",

@@ -419,7 +419,7 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
 	@ValueSource(strings = { "default", "property", "literal-over-property" })
 	void asmMappingSingleReusedForkRetainsBothTestClasses(String source, @TempDir Path temp) throws Exception {
 		Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor")); initializeGit(fixture);
-		Result install = maven(fixture, "-pl", "module-a", "-am", "install", "-DskipTests");
+		Result install = maven(fixture, "-pl", "module-a", "-am", "package", "install:install", "-DskipTests");
 		assertEquals(0, install.exitCode(), install.output());
 		if (source.equals("literal-over-property")) {
 			Path pom = fixture.resolve("module-b/pom.xml");
@@ -653,7 +653,7 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
 				new BValue().value();
 				"""));
 		String revision = initializeGit(fixture);
-		Result install = maven(fixture, "-pl", "module-a", "-am", "install", "-DskipTests");
+		Result install = maven(fixture, "-pl", "module-a", "-am", "package", "install:install", "-DskipTests");
 		assertEquals(0, install.exitCode(), install.output());
 		Path fragment = fixture.resolve("asm-fragment.json");
 		Path diagnostic = fixture.resolve("asm-diagnostic.json");

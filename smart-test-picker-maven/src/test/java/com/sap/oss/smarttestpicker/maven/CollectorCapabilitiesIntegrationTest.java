@@ -32,7 +32,7 @@ class CollectorCapabilitiesIntegrationTest {
             }
         }
         Path saved = Files.createDirectories(Path.of("build/stp-capabilities-01/" + collector.toLowerCase()));
-        Result installed = maven(fixture, "install", "-DskipTests", "-Djacoco.skip=true");
+        Result installed = maven(fixture, "package", "install:install", "-DskipTests", "-Djacoco.skip=true");
         save(saved, "install.log", installed);
         assertEquals(0, installed.exitCode(), installed.output());
         Files.writeString(fixture.resolve("assignment.json"), """
