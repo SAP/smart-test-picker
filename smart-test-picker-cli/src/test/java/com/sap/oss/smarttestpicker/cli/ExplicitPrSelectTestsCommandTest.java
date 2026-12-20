@@ -63,6 +63,30 @@ class ExplicitPrSelectTestsCommandTest
 	private static final TestIdentity TEST = new TestIdentity("com.example.ServiceTest", "works");
 	@TempDir Path temporary;
 
+	@ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"all-revisions", "--integration-revision", "--pr-base-revision", "--pr-head-revision", "--map", "--head-inventory"})
+	void invalidInputsInvalidateThePreviousExecutableDecision(String omitted) throws Exception {
+		assertProductionSelection(false, true);
+		Path output = temporary.resolve("production-selection.json");
+		assertEquals("SELECTED", status(JsonParser.parseString(Files.readString(output)).getAsJsonObject()));
+		Path map = temporary.resolve("production-map.json.gz");
+		Path inventory = temporary.resolve("production-inventory.json");
+		Path root;
+		try (var paths = Files.list(temporary)) {
+			root = paths.filter(path -> path.getFileName().toString().startsWith("repo-")).findFirst().orElseThrow();
+		}
+		var inputs = new java.util.LinkedHashMap<String, String>();
+		inputs.put("--map", map.toString()); inputs.put("--head-inventory", inventory.toString());
+		inputs.put("--integration-revision", new ExecutableCoverageMapCodec().read(map).revision().value());
+		inputs.put("--pr-base-revision", inputs.get("--integration-revision"));
+		inputs.put("--pr-head-revision", new ExecutableHeadTestInventoryCodec().read(inventory.toFile()).revision());
+		inputs.keySet().removeIf(key -> key.equals(omitted) || (omitted.equals("all-revisions") && key.endsWith("-revision")));
+		var args = new java.util.ArrayList<>(List.of("--project-dir", root.toString(), "--output", output.toString()));
+		inputs.forEach((key, value) -> { args.add(key); args.add(value); });
+		assertEquals(2, new CommandLine(new SelectTestsCommand()).execute(args.toArray(String[]::new)));
+		assertFalse(Files.exists(output), "An invalid invocation must remove the previous executable decision");
+	}
+
 	@Test void freshAndStaleMapUseCompleteExplicitIntervalIndependentOfWorkspaceHead() throws Exception
 	{
 		Repo repo = repo(); String r0 = repo.head();
