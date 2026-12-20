@@ -38,7 +38,7 @@ class GenerateCoverageFragmentMojoTest
 		Files.writeString(reports.resolve("session_native.status"), "COVERED\n");
 		Path xml = Path.of(getClass().getClassLoader().getResource("schema-v2-covered.xml").toURI());
 		Files.copy(xml, reports.resolve("session_native.xml"));
-		Files.writeString(exec.resolve("session_setup_native.setup"), "container=example.Tests\n");
+		Files.writeString(exec.resolve("session_setup_native.setup"), "format=1\ncontainer=example.Tests\n");
 		Files.writeString(reports.resolve("session_setup_native.status"), "COVERED\n");
 		Files.copy(xml, reports.resolve("session_setup_native.xml"));
 		Path output = temp.resolve("fragment.json");

@@ -76,7 +76,8 @@ class AsmUnmappedEndToEndTest {
         if (mode.equals("unsupported")) assertTrue(projection.diagnostics().contains("unsupported-identity:platform-0"));
         if (mode.equals("unowned-error")) assertEquals(List.of("unowned diagnostic"), projection.diagnostics());
         var codec = new ExecutableCoverageFragmentCodec();
-        var fragment = new ExecutableCoverageFragmentQualifier().qualify(projection.fragment(), target);
+        var fragment = projection.fragment();
+        new ExecutableCoverageFragmentQualifier().requireTarget(fragment, target);
         Files.write(f.fragment(), codec.serialize(fragment));
         var assignment = new ExecutableShardAssignment(1, new CoverageMapRevision(revision), new ShardId("shard"), assigned);
         Files.write(repo.resolve("assignment.json"), new ExecutableShardAssignmentCodec().serialize(assignment));
