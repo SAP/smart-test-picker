@@ -13,7 +13,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
 
-/** Generates a revision-bound logical schema-v2 or executable schema-v3 inventory for the effective Maven reactor. */
+/** Generates a revision-bound executable schema-v3 inventory for the effective Maven reactor. */
 @Mojo(name = "generate-reactor-head-test-inventory", aggregator = true,
 		defaultPhase = LifecyclePhase.PROCESS_TEST_CLASSES,
 		requiresDependencyResolution = ResolutionScope.TEST)
@@ -28,8 +28,8 @@ public final class GenerateReactorHeadTestInventoryMojo extends AbstractMojo {
 	private File outputFile;
 	/** Expected full head revision for inventory or explicit PR selection. Default: {@code unset; inventory uses checked-out HEAD, explicit selection requires a full commit}. */
 	@Parameter(property = "smartTestPicker.prHeadRevision") private String prHeadRevision;
-	/** Select the logical schema 2 or executable schema 3 path supported by this goal. Default: {@code 2}. */
-	@Parameter(defaultValue = "2", property = "smartTestPicker.schemaVersion", required = true) private int schemaVersion;
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion", required = true) private int schemaVersion = 3;
 	/** Provider kind, surefire or failsafe, used for target resolution and effective test selection. Default: {@code unset (unqualified Surefire target)}. */
 	@Parameter(property = "smartTestPicker.executionType") private String executionType;
 	/** Provider execution ID used to distinguish a qualified Maven execution target. Default: {@code unset (provider default execution)}. */
@@ -46,20 +46,18 @@ public final class GenerateReactorHeadTestInventoryMojo extends AbstractMojo {
 	@org.apache.maven.plugins.annotations.Component private org.eclipse.aether.RepositorySystem repositorySystem;
 
 	@Override public void execute() throws MojoExecutionException {
-		if (schemaVersion == 3) MavenMappingVersion.requireSupported("generate-reactor-head-test-inventory", runtimeInformation);
+		if (schemaVersion != 3) throw new MojoExecutionException("Unsupported coverage schema: " + schemaVersion + "; only 3 is supported");
+		MavenMappingVersion.requireSupported("generate-reactor-head-test-inventory", runtimeInformation);
 		MavenProject executionRoot = reactorProjects.stream().filter(MavenProject::isExecutionRoot).findFirst()
 				.orElseGet(() -> project.isExecutionRoot() ? project : null);
 		if (executionRoot == null || executionRoot.getBasedir() == null)
 			throw new MojoExecutionException("Cannot determine the Maven execution root");
 		boolean generated;
 		File canonicalRoot = reactorRoot == null ? executionRoot.getBasedir() : reactorRoot;
-		if (schemaVersion == 2) generated = MavenHeadTestInventory.generate(
-				reactorProjects, outputFile, canonicalRoot, prHeadRevision, getLog());
-		else if (schemaVersion == 3) generated = MavenHeadTestInventory.generateExecutable(
+		generated = MavenHeadTestInventory.generateExecutable(
 				reactorProjects, outputFile, canonicalRoot, prHeadRevision,
 				executionType, executionId, executionProfile, testFilter,
 				new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), getLog());
-		else throw new MojoExecutionException("Unsupported Maven inventory schema version: " + schemaVersion);
 		if (!generated)
 			throw new MojoExecutionException("JUnit head inventory discovery failed");
 	}

@@ -48,9 +48,9 @@ public class GenerateReportsMojo extends AbstractMojo
 	private List<MavenProject> reactorProjects;
 	@Parameter(defaultValue = "${session}", readonly = true)
 	private org.apache.maven.execution.MavenSession session;
-	/** Select the logical schema 2 or executable schema 3 path supported by this goal. Default: {@code 2}. */
-	@Parameter(defaultValue = "2", property = "smartTestPicker.schemaVersion")
-	private int schemaVersion = 2;
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion")
+	private int schemaVersion = 3;
 
 	/** Source directory for source file references in XML reports. <p>Default: {@code ${project.basedir}/src/main/java}.</p>
 	 */
@@ -70,6 +70,7 @@ public class GenerateReportsMojo extends AbstractMojo
 	@Override
 	public void execute() throws MojoExecutionException
 	{
+		if (schemaVersion != 3) throw new MojoExecutionException("Unsupported coverage schema: " + schemaVersion + "; only 3 is supported");
 		if (MavenCollectorDefaults.resolve(coverageCollector, schemaVersion)
 				== com.sap.oss.smarttestpicker.StpCollectorSelection.ASM) {
 			getLog().info("[SmartTestPicker] ASM mapping does not require JaCoCo XML reports");
@@ -84,10 +85,8 @@ public class GenerateReportsMojo extends AbstractMojo
 
 		List<File> reactorClassesDirs;
 		try {
-			reactorClassesDirs = schemaVersion == 3
-					? MavenAsmScope.productionSources(session, reactorProjects).stream().map(java.nio.file.Path::toFile)
-							.filter(File::exists).toList()
-					: reactorClassesDirectories();
+			reactorClassesDirs = MavenAsmScope.productionSources(session, reactorProjects).stream().map(java.nio.file.Path::toFile)
+					.filter(File::exists).toList();
 		} catch (Exception failure) {
 			throw new MojoExecutionException("Cannot resolve JaCoCo reactor production sources", failure);
 		}

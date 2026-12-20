@@ -77,7 +77,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 				.orElse(project.getProviders().environmentVariable("GIT_COMMIT")).orElse("UNKNOWN"));
 		ext.getShardId().convention(project.getProviders().systemProperty("stp.shardId"));
 		ext.getRuntimeSchemaVersion().convention(project.getProviders().systemProperty("stp.schemaVersion")
-				.map(Integer::parseInt).orElse(2));
+				.map(SmartTestPickerPlugin::coverageSchema).orElse(3));
 		ext.getExecutionTarget().convention(project.getProviders().systemProperty("stp.executionTarget"));
 		ext.getExecutableAssignmentFile().convention(project.getProviders().systemProperty("stp.executableAssignment"));
 		ext.getExecutableInventoryDiscovery().convention(project.getProviders()
@@ -169,18 +169,10 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			});
 		});
 
-		TaskProvider<StpCoverageTest> coverageTest = project.getTasks().register(
-				"generateSmartTestCoverage", StpCoverageTest.class, task -> {
-			task.setGroup("verification");
-			task.setDescription("Runs the dedicated Smart Test Picker coverage mapping test JVM");
-			task.useJUnitPlatform();
-		});
-
 		// All-in-one mapping task; the selected backend adds only its required downstream stages.
 		TaskProvider<Task> mappingTask = project.getTasks().register("generateSmartTestMapping", task -> {
 			task.setGroup("verification");
 			task.setDescription("Runs the selected STP coverage collector and its mapping pipeline");
-			task.dependsOn(coverageTest);
 		});
 
 		TaskProvider<GenerateGradleExecutableHeadTestInventoryTask> executableInventory =
@@ -212,15 +204,6 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			task.getBaseBranch().set(ext.getBaseBranch());
 		});
 
-		TaskProvider<GenerateHeadTestInventoryTask> inventoryTask = project.getTasks().register(
-				"generateHeadTestInventory", GenerateHeadTestInventoryTask.class, task -> {
-			task.setGroup("verification");
-			task.setDescription("Discovers the standard test target and writes its exact JUnit head inventory");
-				task.getOutputFile().set(project.getLayout().getBuildDirectory().file("head-test-inventory.json"));
-				task.getRevision().set(ext.getPrHeadRevision());
-			task.dependsOn("testClasses");
-		});
-
 		project.getTasks().register("selectTests", SelectTestsTask.class, task -> {
 			task.setGroup("verification");
 			task.setDescription("Selects tests impacted by code changes based on coverage map and git diff");
@@ -234,7 +217,6 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 			task.getPrBaseRevision().set(ext.getPrBaseRevision());
 			task.getPrHeadRevision().set(ext.getPrHeadRevision());
 			task.getExplicitResultFile().set(project.getLayout().getBuildDirectory().file("explicit-pr-selection-result.json"));
-			task.dependsOn(inventoryTask);
 			// Always re-run: selection depends on git state which Gradle cannot track
 			task.getOutputs().upToDateWhen(t -> false);
 		});
@@ -289,50 +271,18 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 					&& ext.getRemoteStore().getPush().getOrElse(false));
 		});
 
-		// Apply test filters at configuration time (afterEvaluate) — reads selected-tests.json
-		// which must exist from a prior ./gradlew selectTests invocation
-		project.afterEvaluate(p -> {
-			if (ext.getRuntimeSchemaVersion().get() == 3) return;
-			Test standardTest = (Test) p.getTasks().getByName("test");
-			GenerateHeadTestInventoryTask inventory = inventoryTask.get();
-			inventory.getTestClassesDirs().setFrom(standardTest.getTestClassesDirs());
-			inventory.getRuntimeClasspath().setFrom(standardTest.getClasspath());
-			StpCoverageTest mappingTest = coverageTest.get();
-			mappingTest.setTestClassesDirs(standardTest.getTestClassesDirs());
-			mappingTest.setClasspath(standardTest.getClasspath());
-			mirrorExecutionEnvironment(standardTest, mappingTest);
-			mappingTest.getFilter().setIncludePatterns(
-					standardTest.getFilter().getIncludePatterns().toArray(String[]::new));
-			mappingTest.getFilter().setExcludePatterns(
-					standardTest.getFilter().getExcludePatterns().toArray(String[]::new));
-			GradleCoverageCollectorBackend backend = switch (CoverageCollectorType.parse(ext.getCoverageCollector().get())) {
-				case ASM -> new AsmCoverageCollectorBackend(stpAgent);
-				case JACOCO -> new JacocoCoverageCollectorBackend(stpJacocoCollector);
-			};
-			backend.configure(p, ext, mappingTest, mappingTask.get(), null);
-
-			p.getTasks().named("smartTest", Test.class, smartTest -> {
-				// Mirror classpath from the standard test task
-				Test testTask = (Test) p.getTasks().getByName("test");
-				smartTest.setTestClassesDirs(testTask.getTestClassesDirs());
-				smartTest.setClasspath(testTask.getClasspath());
-				mirrorExecutionEnvironment(testTask, smartTest);
-
-				File selectedFile = p.getLayout().getBuildDirectory()
-						.file("selected-tests.json").get().getAsFile();
-				File explicitResult = p.getLayout().getBuildDirectory()
-						.file("explicit-pr-selection-result.json").get().getAsFile();
-				applyExplicitExecutionGate(smartTest, explicitResult, p.getLogger());
-				applySmartTestFilters(smartTest, selectedFile, p.getLogger());
-			});
-		});
+		project.afterEvaluate(p -> coverageSchema(Integer.toString(ext.getRuntimeSchemaVersion().get())));
 
 		if (project == project.getRootProject()) project.getGradle().projectsEvaluated(gradle -> {
-			if (ext.getRuntimeSchemaVersion().get() != 3) return;
+			boolean selecting = GradleSelectedTests.requested(project, "selectTests") || GradleSelectedTests.requested(project, "smartTest");
+			boolean mapping = GradleSelectedTests.requested(project, "generateSmartTestMapping")
+					|| GradleSelectedTests.requested(project, "aggregateGradleExecutableCoverage");
+			boolean discovering = gradle.getStartParameter().getTaskNames().stream().anyMatch(name ->
+					name.endsWith("generateGradleExecutableHeadTestInventory") || name.endsWith("generateGradleExecutableProjectInventory"));
+			if (!selecting && !mapping && !discovering) return;
 			var targets = GradleExecutionTargets.resolve(project, ext.getMappingTestTasks().get());
 			var selections = new java.util.TreeMap<String, GradleTestSelection>();
 			targets.forEach(task -> selections.put(task.getPath(), GradleTestSelection.capture(task)));
-			boolean selecting = GradleSelectedTests.requested(project, "selectTests") || GradleSelectedTests.requested(project, "smartTest");
 			String inventoryRevision = selecting ? ext.getPrHeadRevision().getOrElse("UNKNOWN") : ext.getRevision().get();
 			if (selecting) {
 				GradleSelectedTests.useRootCoordinator(project);
@@ -346,8 +296,10 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 				});
 				if (GradleSelectedTests.requested(project, "smartTest"))
 					GradleSelectedTests.configure(project, targets, selections, inventoryRevision);
-			} else configureExecutableGradleMapping(project, ext, mappingTask.get(), executableInventory.get(),
+			} else if (mapping) configureExecutableGradleMapping(project, ext, mappingTask.get(), executableInventory.get(),
 					executableAggregate.get(), resolvedStpAgent, stpJacocoCollector, selections);
+			executableInventory.get().setRevision(inventoryRevision);
+			executableInventory.get().getWorkspace().set(project.getLayout().getProjectDirectory());
 			targets.stream().collect(java.util.stream.Collectors.groupingBy(Test::getProject)).forEach((owner, owned) -> {
 				var existingPart = owner.getTasks().findByName("generateGradleExecutableProjectInventory");
 				var part = existingPart instanceof GenerateGradleExecutableProjectInventoryTask inventoryPart
@@ -368,25 +320,24 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 
 	}
 
+	private static int coverageSchema(String value) {
+		if (!"3".equals(value)) throw new GradleException("Unsupported coverage schema: " + value + "; only 3 is supported");
+		return 3;
+	}
+
 	private static void configureExecutableGradleMapping(Project root, SmartTestPickerExtension ext,
 			Task mappingTask, GenerateGradleExecutableHeadTestInventoryTask inventoryTask,
 			AggregateGradleExecutableCoverageTask aggregateTask,
 			TaskProvider<ResolveStpAgentArtifactTask> resolvedStpAgent, Configuration stpJacocoCollector,
 			java.util.Map<String, GradleTestSelection> selections) {
-		boolean discovery = ext.getExecutableInventoryDiscovery().get();
 		java.util.List<Test> targets = GradleExecutionTargets.resolve(root, ext.getMappingTestTasks().get());
-		// The v2 synthetic task is deliberately absent from v3: every JVM must correspond
-		// to one real Test-task execution target.
+		// Every mapped JVM corresponds to an original Test-task execution target.
 		mappingTask.setDependsOn(java.util.List.of());
 		inventoryTask.setRevision(ext.getRevision().get());
 		inventoryTask.getWorkspace().set(root.getLayout().getProjectDirectory());
 		targets.forEach(task -> task.getTestClassesDirs().getBuildDependencies().getDependencies(task)
 				.forEach(inventoryTask::dependsOn));
 
-		if (discovery) {
-			mappingTask.setEnabled(false);
-			return;
-		}
 		if (!ext.getExecutableAssignmentFile().isPresent())
 			throw new GradleException("Schema-v3 Gradle mapping requires -Dstp.executableAssignment=<file>");
 		com.sap.oss.smarttestpicker.coverage.model.ExecutableShardAssignment assignment;

@@ -73,21 +73,16 @@ public final class AggregateReactorCoverageFragmentMojo extends AbstractMojo {
 	@Parameter(property = "smartTestPicker.evidenceOutput", required = true) private File evidenceOutput;
 	/** Revision-bound executable shard assignment used for aggregation accounting. Default: {@code ${env.STP_MAPPING_TESTS_FILE}}. */
 	@Parameter(defaultValue = "${env.STP_MAPPING_TESTS_FILE}", property = "smartTestPicker.testsFile") private File shardAssignments;
-	/** Select the logical schema 2 or executable schema 3 path supported by this goal. Default: {@code 2}. */
-	@Parameter(defaultValue = "2", property = "smartTestPicker.schemaVersion", required = true) private int schemaVersion;
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion", required = true) private int schemaVersion = 3;
 
 	@Override public void execute() throws MojoExecutionException {
+		invalidateFinals();
+		if (schemaVersion != 3) throw new MojoExecutionException("Unsupported coverage schema: " + schemaVersion + "; only 3 is supported");
 		validateParameters();
 		invalidateFinals();
 		try {
-			if (schemaVersion == 2) {
-				Set<TestIdentity> assigned = readAssignments(shardAssignments.toPath());
-				Aggregate aggregate = aggregate(assigned);
-				publishPair(new CoverageFragmentCodec().serialize(aggregate.fragment()), aggregate.evidence());
-				getLog().info("[SmartTestPicker] Aggregated " + aggregate.fragment().tests().size()
-						+ " mapped and " + aggregate.fragment().unmapped().size() + " unmapped tests into " + fragmentOutput);
-			} else if (schemaVersion == 3) aggregateExecutable();
-			else throw new IllegalArgumentException("Unsupported Maven aggregation schema version: " + schemaVersion);
+			aggregateExecutable();
 		} catch (Exception failure) {
 			invalidateFinals();
 			throw failure instanceof MojoExecutionException mojo ? mojo

@@ -35,6 +35,8 @@ import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
 /** Validates and partitions a schema-v3 assignment before Maven test execution. */
 @Mojo(name = "prepare-reactor-executable-mapping", aggregator = true, defaultPhase = LifecyclePhase.INITIALIZE)
 public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion") private String schemaVersion = "3";
 	@Component private org.apache.maven.rtinfo.RuntimeInformation runtimeInformation;
 	@Parameter(defaultValue = "${project}", readonly = true, required = true) private MavenProject project;
 	@Parameter(defaultValue = "${session}", readonly = true, required = true) private MavenSession session;
@@ -78,6 +80,12 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 			// A failed dependency prevents the aggregate goal from running its own invalidation.
 			if (aggregateOutput != null) Files.deleteIfExists(aggregateOutput.toPath());
 			if (aggregateEvidenceOutput != null) Files.deleteIfExists(aggregateEvidenceOutput.toPath());
+			requireCoverageSchema(schemaVersion);
+			if (reactorProjects != null) for (MavenProject module : reactorProjects) {
+				String effective = module.getProperties().getProperty("smartTestPicker.schemaVersion", schemaVersion);
+				if (session != null) effective = session.getUserProperties().getProperty("smartTestPicker.schemaVersion", effective);
+				requireCoverageSchema(effective);
+			}
 			if (assignmentFile == null || !assignmentFile.isFile()) throw new IllegalArgumentException("STP_MAPPING_TESTS_FILE is required and must exist");
 			ExecutableShardAssignment assignment = new ExecutableShardAssignmentCodec().deserialize(Files.readAllBytes(assignmentFile.toPath()));
 			if (!assignment.revision().value().equals(revision)) throw new IllegalArgumentException("Executable assignment revision mismatch");
@@ -165,6 +173,10 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 		} catch (Exception failure) {
 			throw new MojoExecutionException("Cannot prepare schema-v3 Maven mapping: " + failure.getMessage(), failure);
 		}
+	}
+
+	private static void requireCoverageSchema(String value) {
+		if (!"3".equals(value)) throw new IllegalArgumentException("Unsupported coverage schema: " + value + "; only 3 is supported");
 	}
 
 	private void compileForSelection() throws Exception {
