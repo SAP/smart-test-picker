@@ -33,8 +33,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
-import com.sap.oss.smarttestpicker.coverage.model.Completeness;
-import com.sap.oss.smarttestpicker.coverage.model.CoverageMap;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapLifecycleState;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapRevision;
 import com.sap.oss.smarttestpicker.coverage.model.GeneratorProvenance;
@@ -44,7 +42,6 @@ import com.sap.oss.smarttestpicker.coverage.model.ShardId;
 import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.model.BuildTool;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutableCompleteness;
@@ -53,8 +50,6 @@ import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget;
 import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventory;
 import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventory;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventoryCodec;
 
 import picocli.CommandLine;
 
@@ -119,7 +114,7 @@ class ExplicitPrSelectTestsCommandTest
 		assertFalse(mismatch.has("selectionOutput"));
 		JsonObject legacy = execute(repo, r1, r1, r1, r2, r2, 10, List.of(), true);
 		assertEquals("ERROR", status(legacy));
-		assertTrue(legacy.get("reason").getAsString().contains("HEAD_INVENTORY_REVISION_MISMATCH"));
+		assertTrue(legacy.get("reason").getAsString().contains("must be a versioned object"));
 	}
 
 	@Test void tooOldAndDivergentMapsAreFullSuite() throws Exception
@@ -451,11 +446,11 @@ class ExplicitPrSelectTestsCommandTest
 			String inventoryRevision, int distance, List<String> triggers, boolean legacyInventory) throws Exception
 	{
 		Path map = temporary.resolve("map-" + System.nanoTime() + ".json");
-		Files.write(map, new CoverageMapCodec().serialize(map(mapRevision)));
+		new ExecutableCoverageMapCodec().write(map(mapRevision), map);
 		Path inventory = temporary.resolve("inventory-" + System.nanoTime() + ".json");
 		if (legacyInventory) Files.writeString(inventory, "[\"" + TEST + "\"]");
-		else new HeadTestInventoryCodec().write(inventory.toFile(),
-				HeadTestInventory.atRevision(inventoryRevision, List.of(TEST)));
+		else new ExecutableHeadTestInventoryCodec().write(inventory.toFile(),
+				ExecutableHeadTestInventory.atRevision(inventoryRevision, List.of(executable(TEST))));
 		Path output = temporary.resolve("output-" + System.nanoTime() + ".json");
 		java.util.ArrayList<String> args = new java.util.ArrayList<>(List.of("--map", map.toString(),
 				"--head-inventory", inventory.toString(), "--project-dir", repo.root.toString(), "--output",
@@ -467,16 +462,20 @@ class ExplicitPrSelectTestsCommandTest
 	}
 
 	private static String status(JsonObject output) { return output.get("status").getAsString(); }
-	private static CoverageMap map(String revision)
+	private static ExecutableCoverageMap map(String revision)
 	{
-		ShardId shard = new ShardId("one"); Set<TestIdentity> tests = Set.of(TEST);
-		Completeness completeness = new Completeness(tests, tests, Set.of(shard), Set.of(shard), Set.of(),
+		ShardId shard = new ShardId("one"); Set<ExecutableTestIdentity> tests = Set.of(executable(TEST));
+		ExecutableCompleteness completeness = new ExecutableCompleteness(tests, tests, Set.of(shard), Set.of(shard), Set.of(),
 				Set.of(), Set.of(), Set.of(), Set.of());
 		TestCoverage coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		return new CoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
-				new GeneratorProvenance("test", "test", "test", "17"), Map.of(TEST, coverage), List.of(), List.of(),
+		return new ExecutableCoverageMap(3, new CoverageMapRevision(revision), Instant.EPOCH,
+				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable(TEST), coverage), List.of(), List.of(),
 				completeness, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
+	}
+
+	private static ExecutableTestIdentity executable(TestIdentity test) {
+		return new ExecutableTestIdentity(ExecutionTarget.parse("gradle::test"), test);
 	}
 
 	private Repo repo() throws Exception
