@@ -25,7 +25,7 @@ class SelectTestsCacheFunctionalTest {
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void strictCacheRestoresRootAndSubprojectSelection(boolean child) throws Exception {
-        fixture(child);
+        fixture();
         writeMap(A);
         var first = run(child, false, true);
         assertTrue(first.getOutput().contains("Configuration cache entry stored"), first.getOutput());
@@ -37,7 +37,7 @@ class SelectTestsCacheFunctionalTest {
     }
 
     @Test void replacingMapAndInventoryAtSamePathsChangesDecision() throws Exception {
-        fixture(false);
+        fixture();
         writeMap(A);
         run(false, false, false); assertSelected(false, Set.of(A));
         writeMap(B);
@@ -49,7 +49,7 @@ class SelectTestsCacheFunctionalTest {
     }
 
     @Test void invalidInventoryRemovesPreviousSuccessfulDecision() throws Exception {
-        fixture(false); writeMap(A);
+        fixture(); writeMap(A);
         run(false, false, false); assertSelected(false, Set.of(A));
         inventory(base, Set.of(A, B));
         var result = run(false, true, false);
@@ -60,7 +60,7 @@ class SelectTestsCacheFunctionalTest {
     }
 
     @Test void triggerAndDistancePolicyRemainEffectiveAcrossCacheReuse() throws Exception {
-        fixture(false); writeMap(A);
+        fixture(); writeMap(A);
         git("commit", "--allow-empty", "-qm", "second head"); head = git("rev-parse", "HEAD");
         inventory(head, Set.of(A, B));
         run(false, false, true); assertSelected(false, Set.of(A));
@@ -69,7 +69,7 @@ class SelectTestsCacheFunctionalTest {
         run(false, false, true); assertSelected(false, Set.of(A));
     }
 
-    private void fixture(boolean child) throws Exception {
+    private void fixture() throws Exception {
         write("settings.gradle", "rootProject.name='selection-inputs'\ninclude 'child'\n");
         Files.createDirectories(root.resolve("child"));
         write("build.gradle", """

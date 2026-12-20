@@ -85,7 +85,7 @@ final class GradleSelectedTests {
                 var tests = chosen.getOrDefault(target.getPath(), Set.of());
                 if (!full && tests.isEmpty()) {
                     // A selected task may depend on another Test task; that dependency must not widen selection.
-                    target.onlyIf(task -> false);
+                    target.onlyIf(ignored -> false);
                     continue;
                 }
                 if (!full) GradleExecutableAssignmentRouter.configureFilter(target, tests);
