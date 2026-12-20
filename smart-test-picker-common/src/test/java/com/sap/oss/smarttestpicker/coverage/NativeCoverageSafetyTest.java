@@ -127,7 +127,7 @@ class NativeCoverageSafetyTest
 
 	@Test void constructedMapIsImmutable()
 	{
-		Map<TestIdentity, TestCoverage> mutable = new HashMap<>(); mutable.put(FOO, covered("com.foo.Service"));
+		Map<ExecutableTestIdentity, TestCoverage> mutable = new HashMap<>(); mutable.put(FOO, covered("com.foo.Service"));
 		ExecutableCoverageMap map = map(mutable, List.of(), List.of()); mutable.clear();
 		assertEquals(1, map.tests().size()); assertThrows(UnsupportedOperationException.class, () -> map.tests().clear());
 	}
@@ -318,9 +318,9 @@ class NativeCoverageSafetyTest
 		String json = "{\"schemaVersion\":3,\"revision\":\"r\",\"shardId\":\"s\",\"tests\":{"
 				+ "\"maven:module::com.foo.FooTest#a\":" + coverage + ",\"maven:module::com.foo.FooTest#a\":" + coverage
 				+ "},\"unmapped\":[],\"setupScopes\":[],\"collection\":{\"completed\":true}}";
-		CoverageMapValidationException failure = assertThrows(CoverageMapValidationException.class,
+		IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
 				() -> new ExecutableCoverageFragmentCodec().deserialize(json.getBytes(StandardCharsets.UTF_8)));
-		assertEquals(ValidationCode.DUPLICATE_TEST_IDENTITY, failure.getError().code());
+		assertEquals("Duplicate executable test identity: maven:module::com.foo.FooTest#a", failure.getCause().getMessage());
 	}
 
 	@Test void separableMethodCoverageDescriptorRoundTrips()
@@ -331,7 +331,7 @@ class NativeCoverageSafetyTest
 	}
 
 	private static ExecutableCoverageMap sampleMap() { return map(Map.of(FOO, covered("com.foo.Service")), List.of(new ExecutableUnmappedTest(BAR, UnmappedReason.FAILED)), List.of()); }
-	private static ExecutableCoverageMap map(Map<TestIdentity, TestCoverage> tests, List<ExecutableUnmappedTest> unmapped, List<SetupScope> scopes)
+	private static ExecutableCoverageMap map(Map<ExecutableTestIdentity, TestCoverage> tests, List<ExecutableUnmappedTest> unmapped, List<SetupScope> scopes)
 	{
 		Set<ExecutableTestIdentity> reported = new java.util.HashSet<>(tests.keySet()); unmapped.forEach(value -> reported.add(value.test()));
 		ExecutableCompleteness completeness = ExecutableCompleteness.from(expectation(reported, Set.of(new ShardId("01"))),
