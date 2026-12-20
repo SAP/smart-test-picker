@@ -14,8 +14,6 @@ import com.google.gson.GsonBuilder;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectorFlow;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventory;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventoryCodec;
 import com.sap.oss.smarttestpicker.selector.SelectionContext;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 
@@ -31,13 +29,26 @@ final class MavenExplicitPrSelection
 
 	static ExplicitPrSelectionResult run(List<MavenProject> projects, File projectDir, File map,
 			File inventoryFile, File reportFile, String integration, String base, String head,
-			int maxDistance, List<String> triggers, Log log) throws MojoExecutionException
+			int maxDistance, List<String> triggers, MavenExecutableSelection executable, Log log) throws MojoExecutionException
 	{
 		if (integration == null || base == null || head == null)
 			throw new MojoExecutionException("Explicit PR mode requires smartTestPicker.integrationRevision, "
 					+ "smartTestPicker.prBaseRevision, and smartTestPicker.prHeadRevision");
 		ExplicitPrSelectionResult result;
-		if (!MavenHeadTestInventory.generate(projects, inventoryFile, projectDir, head, log))
+		boolean nativeMap;
+		try { nativeMap = map.isFile() && ExplicitPrSelectorFlow.schemaVersion(map.toPath()) == 3; }
+		catch (Exception failure) { throw new MojoExecutionException("Cannot identify coverage map schema", failure); }
+		boolean generated;
+		if (nativeMap) {
+			try {
+				new com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec().write(inventoryFile, executable.inventory(head));
+				generated = true;
+			} catch (Exception failure) {
+				try { java.nio.file.Files.deleteIfExists(inventoryFile.toPath()); } catch (Exception ignored) { }
+				throw new MojoExecutionException("Executable head inventory generation failed: " + failure.getMessage(), failure);
+			}
+		} else generated = MavenHeadTestInventory.generate(projects, inventoryFile, projectDir, head, log);
+		if (!generated)
 		{
 			result = ExplicitPrSelectionResult.failure(ExplicitPrSelectionStatus.ERROR,
 					"Explicit PR head inventory generation failed");
@@ -65,14 +76,17 @@ final class MavenExplicitPrSelection
 		}
 		catch (Exception failure) { throw new MojoExecutionException("Cannot write explicit PR result", failure); }
 		log.info("[SmartTestPicker] Explicit PR status: " + result.status() + " — " + result.reason());
+		if (nativeMap && result.output().isPresent()) {
+			try { executable.route(result.output().orElseThrow()); }
+			catch (Exception failure) { throw new MojoExecutionException("Cannot route executable selection: " + failure.getMessage(), failure); }
+		}
 		return result;
 	}
 
 	static ExplicitPrSelectionResult select(File map, File inventoryFile, File projectDir, String integration,
 			String base, String head, int maxDistance, List<String> triggers) throws Exception
 	{
-		HeadTestInventory inventory = new HeadTestInventoryCodec().read(inventoryFile);
-		return new ExplicitPrSelectorFlow().select(map, projectDir, inventory, integration, base, head,
+		return new ExplicitPrSelectorFlow().selectFiles(map, inventoryFile, projectDir, integration, base, head,
 				maxDistance, triggers);
 	}
 
@@ -80,6 +94,11 @@ final class MavenExplicitPrSelection
 	{
 		SelectionOutput output = result.output().orElse(null);
 		SelectionContext context = result.context().orElse(null);
+		if (result.executableContext().isPresent()) {
+			var value = result.executableContext().orElseThrow();
+			return new Report(result.status().name(), result.reason(), output, value.map().revision().value(),
+					value.headRevision(), value.changedPaths(), value.changedClasses());
+		}
 		return new Report(result.status().name(), result.reason(), output,
 				context == null ? null : context.revision().value(), context == null ? null : context.headRevision(),
 				context == null ? null : context.changedPaths(), context == null ? null : context.changedClasses());

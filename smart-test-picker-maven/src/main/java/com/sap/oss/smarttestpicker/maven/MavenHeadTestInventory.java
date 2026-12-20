@@ -89,12 +89,8 @@ final class MavenHeadTestInventory {
 				if (!root.isDirectory()) continue;
 				discoveredTarget = true;
 				var target = resolver.resolve(reactorRoot, project, executionType, executionId, profile);
-				HeadTestInventory inventory = HeadTestInventory.from(selection.discover(
-						project, executionType, executionId, target.toString()));
-				inventory = HeadTestInventory.from(inventory.runnableTests().stream()
-						.filter(identity -> ownedByTestOutput(root.toPath(), identity)).toList());
-				if (testFilter != null && !testFilter.isBlank()) inventory = HeadTestInventory.from(
-						inventory.runnableTests().stream().filter(MavenSurefireTestFilter.parse(testFilter)).toList());
+				HeadTestInventory inventory = HeadTestInventory.from(discoverExecutableTests(project,
+						executionType, executionId, target.toString(), testFilter, selection));
 				log.info("[SmartTestPicker] Module " + target + ": " + inventory.runnableTests().size()
 						+ " logical JUnit tests");
 				for (TestIdentity identity : inventory.runnableTests())
@@ -163,6 +159,16 @@ final class MavenHeadTestInventory {
 					.append("\nsourceSha256: ").append(occurrence.sourceHash() == null ? "unavailable" : occurrence.sourceHash());
 		}
 		throw new IllegalStateException(message.toString());
+	}
+
+	static java.util.Set<TestIdentity> discoverExecutableTests(MavenProject project, String provider,
+			String execution, String target, String testFilter, MavenProviderSelection selection) throws Exception {
+		if (declaresTestsSkipped(project)) return java.util.Set.of();
+		Path root = Path.of(project.getBuild().getTestOutputDirectory());
+		var tests = selection.discover(project, provider, execution, target).stream()
+				.filter(identity -> ownedByTestOutput(root, identity));
+		if (testFilter != null && !testFilter.isBlank()) tests = tests.filter(MavenSurefireTestFilter.parse(testFilter));
+		return tests.collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
 	}
 
 	private record MavenTestIdentityOccurrence(TestIdentity identity, String projectId, Path classFile,

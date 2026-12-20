@@ -2,6 +2,42 @@
 
 Maven plugin providing mojo implementations for the coverage pipeline.
 
+## Native schema-v3 selection and execution
+
+With a published schema-v3 map, `root-select-tests`, `select-tests` and `smart-test`
+use executable inventories and the common selector. `selectedExecutableTests` is the
+authoritative result; `selectedTests` is only its logical compatibility view. Identical
+test names in different modules or provider executions are not interchangeable.
+
+Compile the reactor and supply the frozen revisions, for example:
+
+```bash
+mvn test-compile smart-test-picker:root-select-tests test \
+  -DsmartTestPicker.integrationRevision="$INTEGRATION_SHA" \
+  -DsmartTestPicker.prBaseRevision="$BASE_SHA" \
+  -DsmartTestPicker.prHeadRevision="$HEAD_SHA"
+```
+
+The root map is `target/test-coverage-map.json`. Selection discovers each configured
+Surefire/Failsafe execution using its effective filters. The default Surefire execution
+uses the unqualified module target; additional executions use provider/execution qualifiers.
+For maps collected with explicit qualifiers, supply the same
+`smartTestPicker.executionType`, `smartTestPicker.executionId` and optional
+`smartTestPicker.executionProfile` properties. `smartTestPicker.testFilter` remains an
+additional narrowing filter. A qualifier is never reconstructed from a logical test name.
+Provider-specific method filters are pinned separately in each module and execution.
+Unselected executions run no tests. The build's tags, engines and exclusions still apply;
+partial overloaded-method selections are rejected rather than widened.
+`classLevelSelection` remains a legacy option; it never broadens a native executable decision.
+
+Use `smart-test-picker:smart-test` instead of `root-select-tests test` to execute the
+selected targets through an in-process `verify` lifecycle. This v3 path does not recollect
+or merge the baseline through legacy map codecs. Early lifecycle phases can repeat;
+do not bind `smart-test` into the lifecycle it invokes. `NONE` executes no tests and
+`FULL_SUITE` retains the build's normal test selection. Schema-v2 workflows are unchanged.
+Schema-v3 selection requires the explicit frozen revisions; it never falls back to the
+logical workspace-selection path when those inputs are omitted.
+
 ## Collector isolation
 
 Core's SPI components are inactive unless the test JVM receives

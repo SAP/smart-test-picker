@@ -40,6 +40,8 @@ public class SmartTestFilter
 	public static void writeIncludesFile(SelectionOutput output, File includesFile,
 			boolean classLevelSelection) throws IOException
 	{
+		if (output != null && output.getSelectedExecutableTests() != null)
+			throw new IllegalArgumentException("Executable selection requires target-specific provider filters");
 		if (output == null || !Set.of("SELECTED", "NONE", "FULL_SUITE").contains(output.getStatus())
 				|| "FULL_SUITE".equals(output.getStatus()))
 		{

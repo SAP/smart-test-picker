@@ -24,6 +24,14 @@ class SmartTestFilterTest
 	@TempDir
 	Path tempDir;
 
+	@Test void executableDecisionCannotBeAppliedAsALogicalFilter() {
+		SelectionOutput output = new SelectionOutput("SELECTED", "selected", List.of("example.Test#works"), Map.of());
+		output.setSelectedExecutableTests(List.of("maven:module-a::example.Test#works"));
+		var failure = assertThrows(IllegalArgumentException.class,
+				() -> SmartTestFilter.writeIncludesFile(output, tempDir.resolve("includes").toFile(), false));
+		assertTrue(failure.getMessage().contains("target-specific"));
+	}
+
 	@Test
 	void fullSuiteRemovesStaleRestrictiveFile() throws IOException
 	{

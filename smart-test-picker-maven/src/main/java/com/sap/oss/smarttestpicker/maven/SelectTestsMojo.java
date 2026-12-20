@@ -39,6 +39,10 @@ import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
 		requiresDependencyResolution = ResolutionScope.TEST)
 public class SelectTestsMojo extends AbstractMojo
 {
+	@Parameter(defaultValue = "${session}", readonly = true, required = true) private org.apache.maven.execution.MavenSession session;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.plugin.MavenPluginManager pluginManager;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.lifecycle.internal.LifecycleExecutionPlanCalculator executionPlans;
+	@org.apache.maven.plugins.annotations.Component private org.eclipse.aether.RepositorySystem repositorySystem;
 
 	/** Coverage map input used for selection or report generation. Default: {@code ${project.build.directory}/test-coverage-map.json}. */
 	@Parameter(defaultValue = "${project.build.directory}/test-coverage-map.json", required = true)
@@ -90,7 +94,9 @@ public class SelectTestsMojo extends AbstractMojo
 			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(List.of(mavenProject), projectDir,
 					coverageMapFile, headTestInventoryFile, new File(selectedTestsFile.getParent(),
 					"explicit-pr-selection-result.json"), integrationRevision, prBaseRevision, prHeadRevision,
-					maxCommitDistance, fullSuiteTriggers, getLog());
+					maxCommitDistance, fullSuiteTriggers,
+					new MavenExecutableSelection(new File(session.getExecutionRootDirectory()), List.of(mavenProject),
+							new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
 			if (explicit.status() == ExplicitPrSelectionStatus.ERROR)
 				throw new MojoExecutionException(explicit.reason());
 			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
@@ -132,6 +138,7 @@ public class SelectTestsMojo extends AbstractMojo
 		}
 
 		// Write Surefire includes file and inject property
+		if (output.getSelectedExecutableTests() != null) return; // Native provider filters are already target-specific.
 		try
 		{
 			File includesFile = new File(selectedTestsFile.getParent(), "selected-tests-surefire.txt");

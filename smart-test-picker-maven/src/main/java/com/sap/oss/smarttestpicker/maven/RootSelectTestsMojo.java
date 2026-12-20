@@ -38,6 +38,10 @@ import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
 @Mojo(name = "root-select-tests", aggregator = true, requiresDependencyResolution = ResolutionScope.TEST)
 public class RootSelectTestsMojo extends AbstractMojo
 {
+	@Parameter(defaultValue = "${session}", readonly = true, required = true) private org.apache.maven.execution.MavenSession session;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.plugin.MavenPluginManager pluginManager;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.lifecycle.internal.LifecycleExecutionPlanCalculator executionPlans;
+	@org.apache.maven.plugins.annotations.Component private org.eclipse.aether.RepositorySystem repositorySystem;
 
 	@Parameter(defaultValue = "${project}", readonly = true, required = true)
 	private MavenProject project;
@@ -105,7 +109,9 @@ public class RootSelectTestsMojo extends AbstractMojo
 		{
 			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
 					coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
-					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers, getLog());
+					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers,
+					new MavenExecutableSelection(root.getBasedir(), reactorProjects,
+							new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
 			if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
 			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 			{
@@ -150,6 +156,7 @@ public class RootSelectTestsMojo extends AbstractMojo
 		}
 
 		// Write Surefire includesFile to EACH reactor module's target
+		if (output.getSelectedExecutableTests() != null) return; // Native provider filters are already target-specific.
 		int modulesWritten = 0;
 		for (MavenProject module : reactorProjects)
 		{

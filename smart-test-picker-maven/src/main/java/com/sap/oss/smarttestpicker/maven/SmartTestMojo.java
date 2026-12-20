@@ -49,7 +49,11 @@ import com.sap.oss.smarttestpicker.store.RemoteStoreClient;
 /**
  * All-in-one aggregator Mojo for smart test selection on Maven multi-module projects.
  *
- * <p>Performs the full smart-test workflow in a single invocation:</p>
+ * <p>For schema-v3 explicit PR selection, discovers executable provider targets, delegates the
+ * decision to common, and runs the selected methods through the in-process verify lifecycle.
+ * It does not collect or merge a replacement coverage map.</p>
+ *
+ * <p>The legacy workflow performs:</p>
  * <ol>
  *   <li>Select tests from the existing (baseline) coverage map</li>
  *   <li>Route mandatory selected tests to reactor modules</li>
@@ -64,6 +68,11 @@ import com.sap.oss.smarttestpicker.store.RemoteStoreClient;
 		requiresDependencyResolution = ResolutionScope.TEST)
 public class SmartTestMojo extends AbstractMojo
 {
+	@Parameter(defaultValue = "${session}", readonly = true, required = true) private org.apache.maven.execution.MavenSession session;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.plugin.MavenPluginManager pluginManager;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.lifecycle.internal.LifecycleExecutionPlanCalculator executionPlans;
+	@org.apache.maven.plugins.annotations.Component private org.eclipse.aether.RepositorySystem repositorySystem;
+	@org.apache.maven.plugins.annotations.Component private org.apache.maven.lifecycle.internal.LifecycleStarter lifecycleStarter;
 
 	@Parameter(defaultValue = "${project}", readonly = true, required = true)
 	private MavenProject project;
@@ -174,12 +183,14 @@ public class SmartTestMojo extends AbstractMojo
 		}
 
 		File headTestInventoryFile = new File(rootTarget, "head-test-inventory.json");
+		var executableSelection = new MavenExecutableSelection(root.getBasedir(), reactorProjects,
+				new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session);
 		SelectionOutput output;
 		if (MavenExplicitPrSelection.requested(integrationRevision, prBaseRevision, prHeadRevision))
 		{
 			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
 					coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
-					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers, getLog());
+					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers, executableSelection, getLog());
 			if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
 			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 			{
@@ -208,6 +219,12 @@ public class SmartTestMojo extends AbstractMojo
 
 		// Step 2: Determine affected modules
 		Set<String> affectedModules = determineAffectedModules(output);
+		if (output.getSelectedExecutableTests() != null) {
+			// Native selection executes pinned provider configurations; never merge a v3 baseline through legacy codecs.
+			try { executableSelection.verify(lifecycleStarter, output); }
+			catch (RuntimeException failure) { throw new MojoExecutionException("Selected Maven execution failed", failure); }
+			return;
+		}
 
 		if (affectedModules.isEmpty() && "NONE".equals(output.getStatus()))
 		{
@@ -236,6 +253,13 @@ public class SmartTestMojo extends AbstractMojo
 	private Set<String> determineAffectedModules(SelectionOutput output)
 	{
 		Set<String> modules = new LinkedHashSet<>();
+		if (output.getSelectedExecutableTests() != null && !"FULL_SUITE".equals(output.getStatus())) {
+			var resolver = new MavenExecutionTargetResolver();
+			output.getSelectedExecutableTests().stream().map(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity::parse)
+					.forEach(test -> modules.add(resolver.reactorModuleId(test.target())));
+			getLog().info("[SmartTestPicker] Affected modules: " + modules);
+			return modules;
+		}
 
 		if (output.getSelectedTests() != null)
 		{
