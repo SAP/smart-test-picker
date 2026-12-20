@@ -260,12 +260,23 @@ class GradlePublishedWorkflowFunctionalTest {
         assertTrue(fullFailure.getOutput().contains("ServiceTest"), fullFailure.getOutput());
         assertTrue(Files.readString(marker("a")).contains("works"));
         selectedRun(paired, broken, Set.of("a"), false, true, "", true);
+        byte[] previousDecision = Files.readAllBytes(root.resolve("build/selected-tests.json"));
+        byte[] previousReport = Files.readAllBytes(root.resolve("build/explicit-pr-selection-result.json"));
         // A failed inventory binding must invalidate the previous successful executable decision.
         var tampered = gradle(true, "selectTests", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
                 "-Dfixture.map=" + paired, "-Dfixture.badInventory=true", "--no-configuration-cache", "--rerun-tasks");
         assertTrue(tampered.getOutput().contains("revision"), tampered.getOutput());
         assertFalse(Files.exists(root.resolve("build/selected-tests.json")));
         clearMarkers();
+        gradle(true, "smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
+                "-Dfixture.map=" + paired, "--no-configuration-cache");
+        assertFalse(Files.exists(marker("a"))); assertFalse(Files.exists(marker("b")));
+        Files.write(root.resolve("build/selected-tests.json"), previousDecision);
+        Files.write(root.resolve("build/explicit-pr-selection-result.json"), previousReport);
+        var missing = gradle(true, "selectTests", "-Dfixture.map=" + paired, "--no-configuration-cache");
+        assertTrue(missing.getOutput().contains("Revision") || missing.getOutput().contains("revision"), missing.getOutput());
+        assertFalse(Files.exists(root.resolve("build/selected-tests.json")));
+        assertFalse(Files.exists(root.resolve("build/explicit-pr-selection-result.json")));
         gradle(true, "smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
                 "-Dfixture.map=" + paired, "--no-configuration-cache");
         assertFalse(Files.exists(marker("a"))); assertFalse(Files.exists(marker("b")));
