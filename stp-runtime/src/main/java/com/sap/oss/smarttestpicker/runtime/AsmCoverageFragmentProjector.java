@@ -4,14 +4,15 @@ package com.sap.oss.smarttestpicker.runtime;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
-import com.sap.oss.smarttestpicker.coverage.model.CoverageFragment;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.SetupScope;
 import com.sap.oss.smarttestpicker.coverage.model.SetupScopeType;
 import com.sap.oss.smarttestpicker.coverage.model.TestContainer;
 import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.model.UnmappedTest;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest;
 import com.sap.oss.smarttestpicker.runtime.model.MethodIdentity;
 import com.sap.oss.smarttestpicker.runtime.model.TestExecutionStatus;
 
@@ -23,7 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/** Deterministic projection of descriptor-preserving runtime facts into schema v2. */
+/** Deterministic projection of descriptor-preserving runtime facts into target-qualified executable fragments. */
 public final class AsmCoverageFragmentProjector {
 	public FragmentProjectionResult project(RuntimeObservation observation, FragmentProjectionConfig config,
 			CollectorIntegrity integrity) {
@@ -31,7 +32,7 @@ public final class AsmCoverageFragmentProjector {
 		List<String> diagnostics = new ArrayList<>();
 		List<CollectorError> errors = new ArrayList<>(integrity.agentErrors());
 		Map<com.sap.oss.smarttestpicker.coverage.model.TestIdentity, Accumulator> groups = new TreeMap<>();
-		List<UnmappedTest> unmapped = new ArrayList<>();
+		List<ExecutableUnmappedTest> unmapped = new ArrayList<>();
 		// Collector health is diagnostic only. Setup errors have a separate rejection contract.
 		boolean complete = true;
 		for (SetupDiagnostic diagnostic : observation.setupDiagnostics()) {
@@ -56,23 +57,24 @@ public final class AsmCoverageFragmentProjector {
 			} else affected.add(identity.test());
 		}
 
-		Map<com.sap.oss.smarttestpicker.coverage.model.TestIdentity, TestCoverage> tests = new TreeMap<>();
+		Map<ExecutableTestIdentity, TestCoverage> tests = new TreeMap<>();
 		for (Map.Entry<com.sap.oss.smarttestpicker.coverage.model.TestIdentity, Accumulator> entry : groups.entrySet()) {
 			Accumulator group = entry.getValue();
+			var identity = new ExecutableTestIdentity(config.executionTarget(), entry.getKey());
 			if (!group.finished || group.resultMissing) {
-				unmapped.add(new UnmappedTest(entry.getKey(), UnmappedReason.COLLECTION_FAILED));
+				unmapped.add(new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				continue;
 			}
 			if (affected.contains(entry.getKey())) {
-				unmapped.add(new UnmappedTest(entry.getKey(), UnmappedReason.COLLECTION_FAILED));
+				unmapped.add(new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				continue;
 			}
 			if (group.allAborted) {
-				unmapped.add(new UnmappedTest(entry.getKey(), UnmappedReason.SKIPPED));
+				unmapped.add(new ExecutableUnmappedTest(identity, UnmappedReason.SKIPPED));
 				continue;
 			}
 			if (group.failed) {
-				unmapped.add(new UnmappedTest(entry.getKey(), UnmappedReason.FAILED));
+				unmapped.add(new ExecutableUnmappedTest(identity, UnmappedReason.FAILED));
 				continue;
 			}
 			Set<String> classes = new TreeSet<>();
@@ -81,7 +83,7 @@ public final class AsmCoverageFragmentProjector {
 				classes.add(method.binaryClassName());
 				methods.add(projectedMethod(method));
 			}
-			tests.put(entry.getKey(), new TestCoverage(classes, methods, TestOutcome.PASS,
+			tests.put(identity, new TestCoverage(classes, methods, TestOutcome.PASS,
 					classes.isEmpty() ? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE));
 		}
 
@@ -89,8 +91,8 @@ public final class AsmCoverageFragmentProjector {
 				.map(value -> new SetupScope("junit-container:" + value.binaryContainerName(),
 						value.nested() ? SetupScopeType.NESTED_CONTAINER : SetupScopeType.CONTAINER,
 						value.methods().stream().map(MethodIdentity::binaryClassName).collect(java.util.stream.Collectors.toSet()),
-						Set.of(new TestContainer(value.binaryContainerName())))).toList();
-		CoverageFragment fragment = new CoverageFragment(CoverageMapContract.SCHEMA_VERSION, config.revision(),
+						Set.of(new TestContainer(value.binaryContainerName())), config.executionTarget())).toList();
+		ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3, config.revision(),
 				config.shardId(), tests, unmapped, scopes, complete);
 		diagnostics.addAll(errors.stream().map(CollectorError::message).toList());
 		return new FragmentProjectionResult(fragment, diagnostics.stream().sorted().toList(), errors);

@@ -71,7 +71,8 @@ class ExecutableCoverageFragmentQualifierTest {
 
 	@Test
 	void configurationFailsClosedAndMismatchHasFocusedDiagnostic() {
-		assertEquals(2, FragmentProjectionConfig.v2("r", "s").schemaVersion());
+		assertThrows(IllegalArgumentException.class, () -> new FragmentProjectionConfig(2,
+				new CoverageMapRevision("r"), new ShardId("s"), ExecutionTarget.parse("maven:.")));
 		assertTrue(assertThrows(IllegalArgumentException.class,
 				() -> FragmentProjectionConfig.v3("r", "s", null)).getMessage().contains("requires an execution target"));
 		for (String malformed : List.of("maven:/absolute", "maven:../module", "gradle:spring-core:test", "unknown:module"))

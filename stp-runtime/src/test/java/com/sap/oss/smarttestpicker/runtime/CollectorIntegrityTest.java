@@ -44,7 +44,7 @@ class CollectorIntegrityTest {
     @Test void unownedErrorPreservesBothPassingTestsAndDiagnostic() {
         var result = project(integrity(CollectorError.fatal("anything at all")));
         assertTrue(result.fragment().collectionCompleted());
-        assertEquals(Set.of(BAD.test(), GOOD.test()), result.fragment().tests().keySet());
+        assertEquals(Set.of(BAD, GOOD), result.fragment().tests().keySet());
         assertTrue(result.fragment().unmapped().isEmpty());
         assertEquals(List.of("anything at all"), result.diagnostics());
     }
@@ -52,10 +52,10 @@ class CollectorIntegrityTest {
     @Test void localErrorPreservesPassingSiblingAndCompletion() {
         var result = project(integrity(CollectorError.local("local failure", BAD)));
         assertTrue(result.fragment().collectionCompleted());
-        assertEquals(List.of(new UnmappedTest(BAD.test(), UnmappedReason.COLLECTION_FAILED)), result.fragment().unmapped());
-        assertEquals(Set.of(GOOD.test()), result.fragment().tests().keySet());
-        assertEquals(Set.of("example.Service"), result.fragment().tests().get(GOOD.test()).coveredClasses());
-        assertEquals(1, result.fragment().tests().get(GOOD.test()).coveredMethods().size());
+        assertEquals(List.of(new ExecutableUnmappedTest(BAD, UnmappedReason.COLLECTION_FAILED)), result.fragment().unmapped());
+        assertEquals(Set.of(GOOD), result.fragment().tests().keySet());
+        assertEquals(Set.of("example.Service"), result.fragment().tests().get(GOOD).coveredClasses());
+        assertEquals(1, result.fragment().tests().get(GOOD).coveredMethods().size());
         assertEquals(List.of("local failure"), result.diagnostics());
     }
 
@@ -77,8 +77,8 @@ class CollectorIntegrityTest {
         var error = new CollectorError(CollectorError.Classification.SITE_LOCAL, "resolved site", Set.of(BAD), SITE);
         var result = project(integrity(error));
         assertTrue(result.fragment().collectionCompleted());
-        assertEquals(Set.of(GOOD.test()), result.fragment().tests().keySet());
-        assertEquals(BAD.test(), result.fragment().unmapped().get(0).test());
+        assertEquals(Set.of(GOOD), result.fragment().tests().keySet());
+        assertEquals(BAD, result.fragment().unmapped().get(0).test());
     }
 
     @Test void wrongTargetOrUnobservedIdentityCannotSilentlyDisappear() {
@@ -121,11 +121,9 @@ class CollectorIntegrityTest {
         assertTrue(result.diagnostics().contains("unsupported-identity:unsupported"));
     }
 
-    @Test void noExecutableOwnerIsGuessedForLogicalSchema() {
-        var result = new AsmCoverageFragmentProjector().project(observation().snapshot(),
-                FragmentProjectionConfig.v2("revision", "one"), integrity(CollectorError.local("local", BAD)));
-        assertTrue(result.fragment().collectionCompleted());
-        assertEquals(2, result.fragment().tests().size());
+    @Test void projectionRequiresAnExecutableOwner() {
+        assertThrows(IllegalArgumentException.class, () -> new FragmentProjectionConfig(3,
+                new CoverageMapRevision("revision"), new ShardId("one"), null));
     }
 
     @Test void localErrorRequiresAnExplicitIdentity() {
@@ -143,7 +141,7 @@ class CollectorIntegrityTest {
         String revision = git(repo, "rev-parse", "HEAD");
         var projected = new AsmCoverageFragmentProjector().project(observation().snapshot(),
                 FragmentProjectionConfig.v3(revision, "one", "maven:."), integrity(CollectorError.local("lost attribution", BAD)));
-        var fragment = new ExecutableCoverageFragmentQualifier().qualify(projected.fragment(), BAD.target());
+        var fragment = projected.fragment();
         var codec = new ExecutableCoverageFragmentCodec();
         fragment = codec.deserialize(codec.serialize(fragment));
         var assignment = new ExecutableShardAssignment(1, fragment.revision(), fragment.shardId(), Set.of(BAD, GOOD));

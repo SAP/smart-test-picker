@@ -11,7 +11,6 @@ import com.sap.oss.smarttestpicker.runtime.AsmCoverageFragmentProjector;
 import com.sap.oss.smarttestpicker.runtime.CollectorIntegrity;
 import com.sap.oss.smarttestpicker.runtime.CollectorError;
 import com.sap.oss.smarttestpicker.runtime.FragmentProjectionConfig;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.ExecutableCoverageFragmentQualifier;
 
@@ -116,27 +115,15 @@ final class AgentRuntime {
 		}
 		try {
 			var projected = new AsmCoverageFragmentProjector().project(runtimeContext.aggregator().snapshot(),
-					configuration.schemaVersion() == 3
-							? FragmentProjectionConfig.v3(configuration.revision(), configuration.shardId(), configuration.executionTarget().toString())
-							: FragmentProjectionConfig.of(configuration.revision(), configuration.shardId()),
+					FragmentProjectionConfig.v3(configuration.revision(), configuration.shardId(), configuration.executionTarget().toString()),
 					new CollectorIntegrity(true, snapshot.transformationErrors(), snapshot.methodIdCollisions(), errors));
 			projectionDiagnostics.addAll(projected.diagnostics());
 			for (CollectorError error : projected.collectorErrors()) if (!errors.contains(error)) errors.add(error);
-			byte[] bytes;
-			if (configuration.schemaVersion() == 2) {
-				CoverageFragmentCodec codec = new CoverageFragmentCodec();
-				bytes = codec.serialize(projected.fragment());
-				codec.deserialize(bytes);
-			} else if (configuration.schemaVersion() == 3) {
-				var qualifier = new ExecutableCoverageFragmentQualifier();
-				var executable = qualifier.qualify(projected.fragment(), configuration.executionTarget());
-				qualifier.requireTarget(executable, configuration.executionTarget());
-				ExecutableCoverageFragmentCodec codec = new ExecutableCoverageFragmentCodec();
-				bytes = codec.serialize(executable);
-				codec.deserialize(bytes);
-			} else {
-				throw new IllegalArgumentException("Unsupported runtime schema version: " + configuration.schemaVersion());
-			}
+			var fragment = projected.fragment();
+			new ExecutableCoverageFragmentQualifier().requireTarget(fragment, configuration.executionTarget());
+			var codec = new ExecutableCoverageFragmentCodec();
+			byte[] bytes = codec.serialize(fragment);
+			codec.deserialize(bytes);
 			// Validate exactly the bytes that will be published; the final name is the commit point.
 			if (!AgentOutputWriter.publish(configuration.fragmentOutput(), bytes)) {
 				errors.add(CollectorError.fatal("fragment-atomic-move-unsupported:platform-fallback"));

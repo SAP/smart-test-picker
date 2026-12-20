@@ -5,8 +5,8 @@ package com.sap.oss.smarttestpicker.runtime;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
-import com.sap.oss.smarttestpicker.coverage.validation.CoverageMapValidator;
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
+import com.sap.oss.smarttestpicker.coverage.validation.ExecutableCoverageMapValidator;
 import com.sap.oss.smarttestpicker.runtime.model.Certainty;
 import com.sap.oss.smarttestpicker.runtime.model.Evidence;
 import com.sap.oss.smarttestpicker.runtime.model.EvidenceSource;
@@ -51,7 +51,7 @@ class AsmCoverageFragmentProjectorTest {
 		run(aggregator, test("feature", "example.Spec", name, ""), TestExecutionStatus.SUCCESSFUL,
 				method("example.Value", "read", "()V"));
 		var fragment = project(aggregator, CollectorIntegrity.healthy()).fragment();
-		assertEquals(Set.of(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity("example.Spec", name)),
+		assertEquals(Set.of(schemaTest("example.Spec", name)),
 				fragment.tests().keySet());
 		assertTrue(fragment.unmapped().isEmpty());
 		assertTrue(fragment.collectionCompleted());
@@ -70,12 +70,12 @@ class AsmCoverageFragmentProjectorTest {
 				method("com.foo.Price", "<clinit>", "()V"), method("com.foo.Price$Helper", "lambda$calculate$0", "()V"));
 
 		var result = project(aggregator, CollectorIntegrity.healthy());
-		var identity = new com.sap.oss.smarttestpicker.coverage.model.TestIdentity("com.foo.PriceTest", "calculates", "java.lang.String");
+		var identity = schemaTest("com.foo.PriceTest", "calculates", "java.lang.String");
 		assertFalse(result.fragment().tests().containsKey(identity));
-		assertEquals(List.of(new com.sap.oss.smarttestpicker.coverage.model.UnmappedTest(identity,
+		assertEquals(List.of(new com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest(identity,
 				UnmappedReason.FAILED)), result.fragment().unmapped());
 		assertTrue(result.fragment().collectionCompleted());
-		assertTrue(CoverageMapValidator.validate(result.fragment()).isValid());
+		assertTrue(ExecutableCoverageMapValidator.validate(result.fragment()).isValid());
 	}
 
 	@Test
@@ -101,7 +101,7 @@ class AsmCoverageFragmentProjectorTest {
 		run(aggregator, skipped, TestExecutionStatus.ABORTED);
 
 		var result = project(aggregator, CollectorIntegrity.healthy());
-		var identity = new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		var identity = schemaTest(
 				"com.foo.BufferTest", "works", "com.foo.Factory");
 		assertTrue(result.fragment().unmapped().isEmpty());
 		assertEquals(Set.of(schemaMethod("com.foo.Buffer", "read", "()V")),
@@ -118,7 +118,7 @@ class AsmCoverageFragmentProjectorTest {
 				method("com.foo.Kind", "values", "()[Lcom/foo/Kind;"));
 		var fragment = project(aggregator, CollectorIntegrity.healthy()).fragment();
 		assertEquals(2, fragment.tests().size());
-		assertTrue(fragment.tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(fragment.tests().containsKey(schemaTest(
 				"com.foo.OuterTest$Inner", "works !?#")));
 	}
 
@@ -177,9 +177,9 @@ class AsmCoverageFragmentProjectorTest {
 		var result = project(aggregator, CollectorIntegrity.healthy());
 		assertTrue(result.fragment().collectionCompleted());
 		assertEquals(2, result.fragment().tests().size());
-		assertTrue(result.fragment().tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(result.fragment().tests().containsKey(schemaTest(
 				"com.foo.OverloadedTest", "test", "int")));
-		assertTrue(result.fragment().tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(result.fragment().tests().containsKey(schemaTest(
 				"com.foo.OverloadedTest", "test", "java.lang.String")));
 	}
 
@@ -201,7 +201,7 @@ class AsmCoverageFragmentProjectorTest {
 		run(aggregator, test("det", "com.foo.DeterministicTest", "works", ""), TestExecutionStatus.SUCCESSFUL,
 				method("com.foo.Zed", "z", "()V"), method("com.foo.Alpha", "a", "()V"));
 		var fragment = project(aggregator, CollectorIntegrity.healthy()).fragment();
-		CoverageFragmentCodec codec = new CoverageFragmentCodec();
+		ExecutableCoverageFragmentCodec codec = new ExecutableCoverageFragmentCodec();
 		assertArrayEquals(codec.serialize(fragment), codec.serialize(project(aggregator, CollectorIntegrity.healthy()).fragment()));
 		assertEquals("revision-24", fragment.revision().value());
 		assertEquals("shard-07", fragment.shardId().value());
@@ -240,7 +240,7 @@ class AsmCoverageFragmentProjectorTest {
 	}
 
 	private FragmentProjectionResult project(RuntimeEventAggregator aggregator, CollectorIntegrity integrity) {
-		return projector.project(aggregator.snapshot(), FragmentProjectionConfig.of("revision-24", "shard-07"), integrity);
+		return projector.project(aggregator.snapshot(), FragmentProjectionConfig.v3("revision-24", "shard-07", "maven:."), integrity);
 	}
 
 	private static void run(RuntimeEventAggregator aggregator, TestIdentity test, TestExecutionStatus status,
@@ -262,5 +262,10 @@ class AsmCoverageFragmentProjectorTest {
 	private static com.sap.oss.smarttestpicker.coverage.model.MethodIdentity schemaMethod(String className,
 			String name, String descriptor) {
 		return new com.sap.oss.smarttestpicker.coverage.model.MethodIdentity(className, name, descriptor);
+	}
+
+	private static com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity schemaTest(String type, String method, String... parameters) {
+		return new com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("maven:."),
+				new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(type, method, parameters.length == 0 ? null : parameters[0]));
 	}
 }

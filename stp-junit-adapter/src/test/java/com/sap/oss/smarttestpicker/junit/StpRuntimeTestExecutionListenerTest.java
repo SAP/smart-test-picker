@@ -66,7 +66,7 @@ class StpRuntimeTestExecutionListenerTest {
 	@Test
 	void mixedParameterizedInvocationsRemainExecutable() {
 		var fragment = project(execute(MixedParameterizedFixtureSuite.class));
-		var identity = new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		var identity = schemaTest(
 				MixedParameterizedFixtureSuite.class.getName(), "parameterized", "java.lang.String");
 		assertTrue(fragment.tests().containsKey(identity));
 		assertTrue(fragment.unmapped().stream().noneMatch(value -> value.test().equals(identity)));
@@ -75,7 +75,7 @@ class StpRuntimeTestExecutionListenerTest {
 	@Test
 	void allAbortedParameterizedInvocationsArePositivelySkipped() {
 		var fragment = project(execute(AllAbortedParameterizedFixtureSuite.class));
-		var identity = new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		var identity = schemaTest(
 				AllAbortedParameterizedFixtureSuite.class.getName(), "parameterized", "java.lang.String");
 		assertFalse(fragment.tests().containsKey(identity));
 		assertTrue(fragment.unmapped().stream().anyMatch(value -> value.test().equals(identity)
@@ -112,7 +112,7 @@ class StpRuntimeTestExecutionListenerTest {
 		assertTrue(json.contains("dynamic-b"));
 		assertEquals(2, occurrences(json, "\"testId\""));
 		var fragment = project(run);
-		var factory = new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		var factory = schemaTest(
 				DynamicFixtureSuite.class.getName(), "dynamicTests");
 		assertEquals(1, fragment.tests().size());
 		assertEquals(2, fragment.tests().get(factory).coveredMethods().size());
@@ -122,7 +122,7 @@ class StpRuntimeTestExecutionListenerTest {
 	void testTemplateInvocationsCollapseToDeclaredMethod() {
 		var fragment = project(execute(TemplateFixtureSuite.class));
 		assertEquals(1, fragment.tests().size());
-		assertTrue(fragment.tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(fragment.tests().containsKey(schemaTest(
 				TemplateFixtureSuite.class.getName(), "template")));
 	}
 
@@ -130,9 +130,9 @@ class StpRuntimeTestExecutionListenerTest {
 	void overloadedJunitMethodsRemainDistinctByMethodSourceParameterTypes() {
 		var fragment = project(execute(OverloadedTestFixtureSuite.class));
 		assertEquals(2, fragment.tests().size());
-		assertTrue(fragment.tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(fragment.tests().containsKey(schemaTest(
 				OverloadedTestFixtureSuite.class.getName(), "overloaded")));
-		assertTrue(fragment.tests().containsKey(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
+		assertTrue(fragment.tests().containsKey(schemaTest(
 				OverloadedTestFixtureSuite.class.getName(), "overloaded", "org.junit.jupiter.api.TestInfo")));
 	}
 
@@ -190,7 +190,7 @@ class StpRuntimeTestExecutionListenerTest {
 	void recognizedSharedSetupWithoutProvableConsumersFailsClosedWithoutASetupEdge() {
 		Run run = execute(SharedContextFixtureSuite.class);
 		var result = new AsmCoverageFragmentProjector().project(run.runtime.aggregator().snapshot(),
-				FragmentProjectionConfig.of("revision-24", "shard-1"), CollectorIntegrity.healthy());
+				FragmentProjectionConfig.v3("revision-24", "shard-1", "maven:."), CollectorIntegrity.healthy());
 		assertFalse(result.fragment().collectionCompleted());
 		assertTrue(result.fragment().setupScopes().isEmpty());
 		assertTrue(result.diagnostics().stream().anyMatch(value ->
@@ -312,9 +312,9 @@ class StpRuntimeTestExecutionListenerTest {
 				new Evidence(EvidenceSource.ASM_METHOD_ENTRY, Certainty.OBSERVED));
 	}
 
-	private static com.sap.oss.smarttestpicker.coverage.model.CoverageFragment project(Run run) {
+	private static com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment project(Run run) {
 		return new AsmCoverageFragmentProjector().project(run.runtime.aggregator().snapshot(),
-				FragmentProjectionConfig.of("revision-24", "shard-1"), CollectorIntegrity.healthy()).fragment();
+				FragmentProjectionConfig.v3("revision-24", "shard-1", "maven:."), CollectorIntegrity.healthy()).fragment();
 	}
 
 	private static String testDependencySection(String json) {
@@ -329,5 +329,10 @@ class StpRuntimeTestExecutionListenerTest {
 		String json() {
 			return JSON.serialize(runtime.aggregator());
 		}
+	}
+
+	private static com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity schemaTest(String type, String method, String... parameters) {
+		return new com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("maven:."),
+				new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(type, method, parameters.length == 0 ? null : parameters[0]));
 	}
 }
