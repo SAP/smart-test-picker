@@ -13,7 +13,6 @@ import org.junit.jupiter.api.io.TempDir;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
 import com.sap.oss.smarttestpicker.coverage.model.MethodIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutableShardAssignment;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableShardAssignmentCodec;
@@ -86,9 +85,9 @@ class GenerateCoverageFragmentMojoTest
 		Files.writeString(reports.resolve(base + ".status"), "EMPTY\n");
 		Path output = temp.resolve("fragment.json");
 		mojo(exec, reports, output).execute();
-		var fragment = new CoverageFragmentCodec().deserialize(Files.readAllBytes(output));
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
 		assertTrue(fragment.collectionCompleted());
-		assertEquals(Set.of(new TestIdentity("example.Spec", "read/write")), fragment.tests().keySet());
+		assertEquals(Set.of(executable("example.Spec", "read/write")), fragment.tests().keySet());
 	}
 
 	@Test
@@ -113,14 +112,14 @@ class GenerateCoverageFragmentMojoTest
 		mojo.execute();
 		assertArrayEquals(first, Files.readAllBytes(output));
 
-		var fragment = new CoverageFragmentCodec().deserialize(first);
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(first);
 		assertTrue(fragment.collectionCompleted());
 		assertEquals("rev-1", fragment.revision().value());
 		assertEquals("shard-1", fragment.shardId().value());
 		assertTrue(fragment.setupScopes().isEmpty());
 		assertEquals(CollectionStatus.COLLECTED_EMPTY,
-				fragment.tests().get(new TestIdentity("example.ZeroCoverageTests", "zeroCoverage")).collectionStatus());
-		assertTrue(fragment.tests().get(new TestIdentity("example.FixtureTests", "overloaded",
+				fragment.tests().get(executable("example.ZeroCoverageTests", "zeroCoverage")).collectionStatus());
+		assertTrue(fragment.tests().get(executable("example.FixtureTests", "overloaded",
 				"org.junit.jupiter.api.TestInfo")).coveredMethods().contains(new MethodIdentity(
 				"org.example.service.UserService", "updateAddress", "(Ljava/lang/String;)V")));
 	}
@@ -137,9 +136,9 @@ class GenerateCoverageFragmentMojoTest
 		Files.write(exec.resolve("session_mixed.exec"), new byte[] {1});
 		Files.writeString(reports.resolve("session_mixed.status"), "EMPTY\n");
 		mojo(exec,reports,output).execute();
-		var evidence=JsonParser.parseString(Files.readString(temp.resolve("execution-evidence-v1.json"))).getAsJsonObject();
-		assertEquals("example.Parameters#mixed(java.lang.String)",evidence.getAsJsonArray("EXECUTED").get(0).getAsString());
-		assertEquals("example.Parameters#allSkipped(int)",evidence.getAsJsonArray("NON_EXECUTED").get(0).getAsString());
+		var evidence=JsonParser.parseString(Files.readString(temp.resolve("execution-evidence-v2.json"))).getAsJsonObject();
+		assertEquals("maven:module-a::example.Parameters#mixed(java.lang.String)",evidence.getAsJsonArray("EXECUTED").get(0).getAsString());
+		assertEquals("maven:module-a::example.Parameters#allSkipped(int)",evidence.getAsJsonArray("NON_EXECUTED").get(0).getAsString());
 	}
 
 	@Test
@@ -165,7 +164,7 @@ class GenerateCoverageFragmentMojoTest
 		set(mojo, "assignmentFile", assignment.toFile());
 		set(mojo, "surefireReportsDir", surefire.toFile());
 		mojo.execute();
-		var evidence = JsonParser.parseString(Files.readString(temp.resolve("execution-evidence-v1.json"))).getAsJsonObject();
+		var evidence = JsonParser.parseString(Files.readString(temp.resolve("execution-evidence-v2.json"))).getAsJsonObject();
 		assertEquals("maven:module-a::example.DisabledTests#disabled(java.lang.String)",
 				evidence.getAsJsonArray("NON_EXECUTED").get(0).getAsString());
 		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(temp.resolve("fragment-v3.json")));
@@ -213,7 +212,7 @@ class GenerateCoverageFragmentMojoTest
 		assertEquals(java.util.Map.of(failed, UnmappedReason.FAILED, skipped, UnmappedReason.SKIPPED),
 				fragment.unmapped().stream().collect(java.util.stream.Collectors.toMap(entry -> entry.test(), entry -> entry.reason())));
 		assertEquals(Set.of(passed, failed), MavenMappingEvidence.coverageOwners(fragment));
-		var evidence = MavenMappingEvidence.read(temp.resolve("execution-evidence-v1.json"));
+		var evidence = MavenMappingEvidence.read(temp.resolve("execution-evidence-v2.json"));
 		assertEquals(Set.of(passed, failed), evidence.executed());
 		// Evidence retains the raw observations; adding SKIPPED entries must not alter it.
 		assertEquals(Set.of(skipped, unassigned), evidence.nonExecuted());
@@ -229,7 +228,7 @@ class GenerateCoverageFragmentMojoTest
 		Files.write(exec.resolve("session_missing.exec"), new byte[] { 1 });
 
 		mojo(exec, reports, output).execute();
-		var fragment = new CoverageFragmentCodec().deserialize(Files.readAllBytes(output));
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
 		assertFalse(fragment.collectionCompleted());
 		assertEquals(1, fragment.unmapped().size());
 		assertTrue(fragment.tests().isEmpty());
@@ -276,7 +275,7 @@ class GenerateCoverageFragmentMojoTest
 
 		Path output = temp.resolve("fragment.json");
 		mojo(exec, reports, output).execute();
-		var fragment = new CoverageFragmentCodec().deserialize(Files.readAllBytes(output));
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
 		assertTrue(fragment.collectionCompleted());
 		assertTrue(fragment.tests().isEmpty());
 		assertEquals(UnmappedReason.FAILED, fragment.unmapped().get(0).reason());
@@ -287,6 +286,7 @@ class GenerateCoverageFragmentMojoTest
 	{
 		GenerateCoverageFragmentMojo missing = mojo(temp, temp, temp.resolve("missing.json"));
 		set(missing, "schemaVersion", 3);
+		set(missing, "executionTarget", null);
 		assertTrue(assertThrows(org.apache.maven.plugin.MojoExecutionException.class, missing::execute)
 				.getMessage().contains("requires an execution target"));
 		GenerateCoverageFragmentMojo malformed = mojo(temp, temp, temp.resolve("malformed.json"));
@@ -304,7 +304,14 @@ class GenerateCoverageFragmentMojoTest
 		set(mojo, "revision", "rev-1");
 		set(mojo, "shardId", "shard-1");
 		set(mojo, "fragmentOutput", output.toFile());
+		set(mojo, "coverageCollector", "JACOCO");
+		set(mojo, "executionTarget", "maven:module-a");
 		return mojo;
+	}
+
+	private static ExecutableTestIdentity executable(String className, String method, String... parameters) {
+		return new ExecutableTestIdentity(ExecutionTarget.parse("maven:module-a"),
+				new TestIdentity(className, method, parameters.length == 0 ? "" : parameters[0]));
 	}
 
 	private static void set(Object target, String name, Object value) throws Exception

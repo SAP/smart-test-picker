@@ -47,7 +47,7 @@ import jakarta.xml.bind.Unmarshaller;
  */
 public class CoverageMapperJaxb
 {
-	public record SchemaV2Coverage(Set<String> coveredClasses, Set<MethodIdentity> coveredMethods) {}
+	public record JacocoCoverage(Set<String> coveredClasses, Set<MethodIdentity> coveredMethods) {}
 
 	/** Directory containing per-test JaCoCo XML reports. */
 	private final File reportsDir;
@@ -182,7 +182,7 @@ public class CoverageMapperJaxb
 	}
 
 	/** Parses one JaCoCo XML report without projecting descriptor-bearing methods into legacy strings. */
-	public SchemaV2Coverage readSchemaV2Coverage(File xml)
+	public JacocoCoverage readJacocoCoverage(File xml)
 	{
 		JacocoReport report = parseXml(xml);
 		if (report == null || report.getPackages() == null)
@@ -209,7 +209,7 @@ public class CoverageMapperJaxb
 				}
 			}
 		}
-		return new SchemaV2Coverage(Set.copyOf(classes), Set.copyOf(methods));
+		return new JacocoCoverage(Set.copyOf(classes), Set.copyOf(methods));
 	}
 
 	private void collectClassMetrics(String classFqn, JacocoClass cls)

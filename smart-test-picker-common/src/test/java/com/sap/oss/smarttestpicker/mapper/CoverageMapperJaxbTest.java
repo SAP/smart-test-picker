@@ -57,7 +57,7 @@ class CoverageMapperJaxbTest
 	void schemaV2MappingPreservesExactJacocoDescriptors() throws Exception
 	{
 		File report = new File(getClass().getClassLoader().getResource("session_MyTest#testSomething.xml").toURI());
-		var coverage = new CoverageMapperJaxb(report.getParentFile()).readSchemaV2Coverage(report);
+		var coverage = new CoverageMapperJaxb(report.getParentFile()).readJacocoCoverage(report);
 
 		assertTrue(coverage.coveredMethods().contains(new MethodIdentity(
 				"org.example.service.UserService", "updateAddress", "(Ljava/lang/String;)V")));
