@@ -77,7 +77,7 @@ class JoinFragmentsCommandTest
 		var aligned = ExecutableCoverageMapPublication.alignExpectedInventory(joined, inventoryModel, Set.of());
 		assertEquals(withTests(aligned, aligned.tests(), CoverageMapLifecycleState.PUBLISHED), actual);
 		assertTrue(mapsCodec.validate(actual).isValid());
-		assertEquals(3, ExplicitPrSelectorFlow.selectionMap(output).tests().size());
+		assertEquals(3, mapsCodec.read(output).tests().size());
 		JsonObject summary = result.summary();
 		assertEquals(TARGET.toString(), summary.get("executionTarget").getAsString());
 		assertEquals(REVISION.value(), summary.get("revision").getAsString());
@@ -216,7 +216,7 @@ class JoinFragmentsCommandTest
 				new ExecutableUnmappedTest(test(3), UnmappedReason.COLLECTION_FAILED)), readMap().unmapped());
 		assertEquals(1, result.summary().getAsJsonObject("unmappedByReason").get("FAILED").getAsInt());
 		assertEquals(1, result.summary().getAsJsonObject("unmappedByReason").get("COLLECTION_FAILED").getAsInt());
-		assertEquals(2, ExplicitPrSelectorFlow.selectionMap(output).unmapped().size());
+		assertEquals(2, mapsCodec.read(output).unmapped().size());
 	}
 
 	@Test void validChecksumButChangedSetupScopeFailsEqualityCheck() throws Exception

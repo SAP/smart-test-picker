@@ -292,13 +292,12 @@ class GradleAsmFinalizationFunctionalTest {
 				new com.sap.oss.smarttestpicker.coverage.model.GeneratorProvenance("test", "ASM", "none", "17"));
 		Path mapFile = temporary.resolve("selection-map.json.gz");
 		new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec().write(map, mapFile);
-		var logical = com.sap.oss.smarttestpicker.selector.ExplicitPrSelectorFlow.selectionMap(mapFile);
-		var head = assigned.stream().map(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity::test)
-				.collect(java.util.stream.Collectors.toSet());
-		var selected = new com.sap.oss.smarttestpicker.selector.SchemaTestSelector().select(
-				new com.sap.oss.smarttestpicker.selector.SelectionContext(logical, fragment.revision(), fragment.revision().value(),
-						Set.of("example.Unrelated"), Set.of(), head, Set.of(), Set.of(), Set.of()));
+		var nativeMap = new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec().read(mapFile);
+		var selected = new com.sap.oss.smarttestpicker.selector.SchemaTestSelector().selectExecutable(
+				new com.sap.oss.smarttestpicker.selector.ExecutableSelectionContext(nativeMap, fragment.revision().value(),
+						assigned, Set.of("example.Unrelated"), Set.of(), Set.of()));
 		assertEquals(List.of(missing.test().toString()), selected.getSelectedTests());
+		assertEquals(List.of(missing.toString()), selected.getSelectedExecutableTests());
 	}
 
 	private Path fixture(boolean twoTasks) throws Exception {
