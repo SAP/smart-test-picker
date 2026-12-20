@@ -5,17 +5,23 @@ package com.sap.oss.smarttestpicker;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.List;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
+import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.api.tasks.PathSensitive;
+import org.gradle.api.tasks.PathSensitivity;
+import org.gradle.work.DisableCachingByDefault;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -36,15 +42,26 @@ import org.gradle.api.GradleException;
  *
  * @see SelectionOutput
  */
+@DisableCachingByDefault(because = "Selection also validates the local Git commit graph")
 public abstract class SelectTestsTask extends DefaultTask
 {
 
-	/** The coverage map JSON file (typically {@code build/test-coverage-map.json}). */
+	public SelectTestsTask()
+	{
+		// Capture the owning project directory during configuration, including subproject tasks.
+		getWorkspace().convention(getProject().getLayout().getProjectDirectory());
+	}
+
+	/** Git working directory; defaults to the owning project's directory. */
 	@Internal
+	public abstract DirectoryProperty getWorkspace();
+
+	/** The coverage map JSON file (typically {@code build/test-coverage-map.json}). */
+	@InputFiles @Optional @PathSensitive(PathSensitivity.NONE)
 	public abstract RegularFileProperty getCoverageMapFile();
 
 	/** Revision-bound logical (v2) or executable (v3) head inventory. */
-	@Internal
+	@InputFiles @Optional @PathSensitive(PathSensitivity.NONE)
 	public abstract RegularFileProperty getHeadTestInventoryFile();
 
 	/** Output file listing selected tests (typically {@code build/selected-tests.json}). */
@@ -67,7 +84,7 @@ public abstract class SelectTestsTask extends DefaultTask
 	@Input @Optional public abstract Property<String> getIntegrationRevision();
 	@Input @Optional public abstract Property<String> getPrBaseRevision();
 	@Input @Optional public abstract Property<String> getPrHeadRevision();
-	@Internal public abstract RegularFileProperty getExplicitResultFile();
+	@OutputFile public abstract RegularFileProperty getExplicitResultFile();
 
 	/**
 	 * Main task action: delegates to the shared analyzer and selector for the input schema.
@@ -75,6 +92,16 @@ public abstract class SelectTestsTask extends DefaultTask
 	@TaskAction
 	public void select()
 	{
+		// A failed attempt must not leave the previous decision available to execution.
+		try
+		{
+			Files.deleteIfExists(getSelectedTestsFile().get().getAsFile().toPath());
+			Files.deleteIfExists(getExplicitResultFile().get().getAsFile().toPath());
+		}
+		catch (IOException failure)
+		{
+			throw new GradleException("Cannot invalidate previous test selection", failure);
+		}
 		boolean explicit = GradleExplicitPrSelection.requested(getIntegrationRevision().getOrNull(),
 				getPrBaseRevision().getOrNull(), getPrHeadRevision().getOrNull());
 		if (explicit)
@@ -89,7 +116,7 @@ public abstract class SelectTestsTask extends DefaultTask
 		SelectionOutput output = new SchemaV2SelectorFlow().select(
 				getCoverageMapFile().getAsFile().get(),
 				getHeadTestInventoryFile().getAsFile().getOrNull(),
-				getProject().getProjectDir(),
+				getWorkspace().get().getAsFile(),
 				getMaxCommitDistance().get(),
 				getFullSuiteTriggers().getOrElse(List.of()));
 
@@ -104,7 +131,7 @@ public abstract class SelectTestsTask extends DefaultTask
 		try
 		{
 			result = GradleExplicitPrSelection.select(getCoverageMapFile().getAsFile().get(),
-					getHeadTestInventoryFile().getAsFile().get(), getProject().getProjectDir(), getIntegrationRevision().get(),
+					getHeadTestInventoryFile().getAsFile().get(), getWorkspace().get().getAsFile(), getIntegrationRevision().get(),
 					getPrBaseRevision().get(), getPrHeadRevision().get(), getMaxCommitDistance().get(),
 					getFullSuiteTriggers().getOrElse(List.of()));
 		}

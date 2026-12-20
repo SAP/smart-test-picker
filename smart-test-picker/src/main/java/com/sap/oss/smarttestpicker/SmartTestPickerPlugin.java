@@ -224,6 +224,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		project.getTasks().register("selectTests", SelectTestsTask.class, task -> {
 			task.setGroup("verification");
 			task.setDescription("Selects tests impacted by code changes based on coverage map and git diff");
+			task.getWorkspace().set(project.getLayout().getProjectDirectory());
 			task.getCoverageMapFile().set(project.getLayout().getBuildDirectory().file("test-coverage-map.json"));
 			task.getHeadTestInventoryFile().set(project.getLayout().getBuildDirectory().file("head-test-inventory.json"));
 			task.getSelectedTestsFile().set(project.getLayout().getBuildDirectory().file("selected-tests.json"));
