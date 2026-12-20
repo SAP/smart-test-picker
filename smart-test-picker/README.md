@@ -33,6 +33,13 @@ Execution revalidates the checked-out head and original target membership on cac
 each selected Test task to the requested head. Ordinary Gradle test up-to-date behavior still applies
 within an unchanged head; use `--rerun-tasks --no-build-cache` to require test bodies to run again.
 
+Native schema-v3 selection treats a changed Java test source as a whole test family: direct
+methods, Jupiter `@Nested` children, siblings and deeper descendants, even when the outer class
+has no direct test. An outer fixture can affect every descendant, so this is file-level rather
+than changed-method selection. Binary names and parameter signatures stay intact. Shared sources
+select each runnable Test task occurrence; production-only changes retain target-specific coverage.
+Maps with correct nested identities need no migration or recollection.
+
 ## Plugin Coordinates
 
 ```groovy

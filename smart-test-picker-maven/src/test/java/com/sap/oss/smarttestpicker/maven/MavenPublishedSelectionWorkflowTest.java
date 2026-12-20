@@ -26,6 +26,129 @@ class MavenPublishedSelectionWorkflowTest {
     private static final ExecutableTestIdentity A = ExecutableTestIdentity.parse("maven:module-a::example.ServiceTest#works");
     private static final ExecutableTestIdentity B = ExecutableTestIdentity.parse("maven:module-b::example.ServiceTest#works");
 
+    @ParameterizedTest(name = "nested source workflow: {0}")
+    @ValueSource(strings = {"unchanged", "tax", "nested", "mixed", "setup", "deep"})
+    void nestedSourceChangesExecuteExactlyThePublishedSelection(String scenario) throws Exception {
+        Path root = nestedFixture(scenario);
+        String base = git(root, "rev-parse", "HEAD");
+        Path inventory = inventory(root, base);
+        var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
+        Set<ExecutableTestIdentity> all = nestedIdentities(scenario, true);
+        assertEquals(all, head.runnableTests());
+        Path pairs = Files.createDirectories(root.resolve("target/pairs"));
+        Path assignment = pairs.resolve("tests-one.json");
+        Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                1, new CoverageMapRevision(base), new ShardId("one"), head.runnableTests())));
+        Path raw = pairs.resolve("fragment-one.json");
+        var mapping = maven(root, PLUGIN + "prepare-reactor-executable-mapping", "verify", PLUGIN + "aggregate-reactor-coverage-fragment",
+                "-Dfixture.mapping=true", "-DsmartTestPicker.schemaVersion=3", "-DsmartTestPicker.testsFile=" + assignment,
+                "-DsmartTestPicker.revision=" + base, "-DsmartTestPicker.shardId=one", "-DsmartTestPicker.fragmentOutput=" + raw,
+                "-DsmartTestPicker.evidenceOutput=" + root.resolve("target/evidence.json"));
+        assertEquals(0, mapping.exitCode(), mapping.output());
+        var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(raw));
+        assertEquals(all, fragment.tests().keySet()); assertTrue(fragment.unmapped().isEmpty()); assertTrue(fragment.collectionCompleted());
+        assertTrue(fragment.tests().get(ExecutableTestIdentity.parse("maven:module-a::example.OuterTest$Inner#nested"))
+                .coveredClasses().contains("example.Other"));
+        Path map = root.resolve("target/test-coverage-map.json");
+        assertCli(root, "join-fragments", "--dir", pairs.toString(), "--expected-shards", "1", "--output", map.toString());
+        byte[] published = Files.readAllBytes(map);
+        assertEquals(CoverageMapLifecycleState.PUBLISHED, new ExecutableCoverageMapCodec().read(map).lifecycleState());
+        if (scenario.equals("tax") || scenario.equals("mixed"))
+            write(root, "module-a/src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+        if (scenario.equals("nested") || scenario.equals("mixed")) replaceNested(root, "assertEquals(1, Other.value())", "assertEquals(2, Other.value())");
+        if (scenario.equals("setup")) replaceNested(root, "int expected = 1", "int expected = Math.abs(-1)");
+        if (scenario.equals("deep")) replaceNested(root, nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(1, Other.value());"),
+                nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(2, Other.value());"));
+        git(root, "add", "."); git(root, "commit", "--allow-empty", "-qm", "head " + scenario);
+        String current = git(root, "rev-parse", "HEAD");
+        boolean failing = Set.of("nested", "mixed", "deep").contains(scenario);
+        clearMarkers(root);
+        var full = maven(root, "test");
+        assertEquals(failing, full.exitCode() != 0, full.output());
+        assertEquals(all.stream().map(Object::toString).sorted().toList(), nestedExecutions(root));
+        Set<String> failures = nestedFailures(root);
+        Set<String> expectedFailures = failing ? Set.of("maven:module-a::example.OuterTest$Inner#nested") : Set.of();
+        if (scenario.equals("deep")) expectedFailures = Set.of("maven:module-a::example.OuterTest$Inner$Deep#leaf");
+        assertEquals(expectedFailures, failures);
+        inventory(root, current);
+        Path cliResult = root.resolve("target/cli-selection.json");
+        assertCli(root, "select-tests", "--map", map.toString(), "--project-dir", root.toString(),
+                "--head-inventory", inventory.toString(), "--integration-revision", base,
+                "--pr-base-revision", base, "--pr-head-revision", current, "--output", cliResult.toString());
+        Set<ExecutableTestIdentity> expected = nestedIdentities(scenario, false);
+        System.out.println("NESTED " + scenario + " decision=" + read(cliResult) + " fullFailures=" + failures);
+        assertSelection(read(cliResult).getAsJsonObject("selectionOutput"), expected);
+        clearMarkers(root);
+        Path reports = root.resolve("module-a/target/surefire-reports");
+        if (Files.isDirectory(reports)) try (var files = Files.walk(reports)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+        }
+        var selected = maven(root, "test-compile", PLUGIN + "smart-test", "-DsmartTestPicker.integrationRevision=" + base,
+                "-DsmartTestPicker.prBaseRevision=" + base, "-DsmartTestPicker.prHeadRevision=" + current);
+        assertEquals(failing, selected.exitCode() != 0, selected.output());
+        assertSelection(read(root.resolve("target/selected-tests.json")), expected);
+        assertEquals(expected.stream().map(Object::toString).sorted().toList(), nestedExecutions(root));
+        assertEquals(failures, nestedFailures(root), "Selected execution must expose the same failures as the full suite");
+        assertArrayEquals(published, Files.readAllBytes(map));
+    }
+
+    private static Set<ExecutableTestIdentity> nestedIdentities(String scenario, boolean all) {
+        Set<String> tests = new TreeSet<>();
+        if (all || Set.of("tax", "mixed").contains(scenario)) tests.add("TaxTest#direct");
+        if (all) tests.add("UnrelatedTest#unrelated");
+        if (all || Set.of("nested", "mixed", "setup", "deep").contains(scenario)) tests.add("OuterTest$Inner#nested");
+        if (Set.of("setup", "deep").contains(scenario)) tests.addAll(List.of("OuterTest#direct", "OuterTest$Sibling#sibling", "OuterTest$Inner$Deep#leaf"));
+        Set<ExecutableTestIdentity> result = new TreeSet<>();
+        tests.forEach(test -> result.add(ExecutableTestIdentity.parse("maven:module-a::example." + test)));
+        return result;
+    }
+    private static List<String> nestedExecutions(Path root) throws Exception {
+        Path file = root.resolve("module-a/target/executed.txt");
+        return Files.exists(file) ? Files.readAllLines(file).stream().map(s -> "maven:module-a::example." + s).sorted().toList() : List.of();
+    }
+    private static Set<String> nestedFailures(Path root) throws Exception {
+        Set<String> result = new TreeSet<>(); Path reports = root.resolve("module-a/target/surefire-reports");
+        if (!Files.isDirectory(reports)) return result;
+        try (var files = Files.list(reports)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".xml")).toList()) {
+                var cases = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file.toFile()).getElementsByTagName("testcase");
+                for (int i = 0; i < cases.getLength(); i++) {
+                    var test = (org.w3c.dom.Element) cases.item(i);
+                    if (test.getElementsByTagName("failure").getLength() + test.getElementsByTagName("error").getLength() > 0)
+                        result.add("maven:module-a::" + test.getAttribute("classname") + "#" + test.getAttribute("name"));
+                }
+            }
+        }
+        return result;
+    }
+    private static void replaceNested(Path root, String before, String after) throws Exception {
+        Path file = root.resolve("module-a/src/test/java/example/OuterTest.java");
+        Files.writeString(file, Files.readString(file).replace(before, after));
+    }
+    private Path nestedFixture(String scenario) throws Exception {
+        Path root = fixture();
+        Path pom = root.resolve("pom.xml");
+        Files.writeString(pom, Files.readString(pom).replace("<module>module-b</module>", ""));
+        Files.delete(root.resolve("module-a/src/test/java/example/ServiceTest.java"));
+        for (String name : List.of("Other", "Tax", "Unrelated")) write(root, "module-a/src/main/java/example/" + name + ".java",
+                "package example; class " + name + " { static int " + (name.equals("Tax") ? "rate" : "value") + "() { return 1; } }\n");
+        for (String name : List.of("Tax", "Unrelated")) write(root, "module-a/src/test/java/example/" + name + "Test.java",
+                "package example; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*; class " + name + "Test { "
+                        + nestedMethod(name + "Test", name.equals("Tax") ? "direct" : "unrelated", "assertEquals(1, " + name + "." + (name.equals("Tax") ? "rate" : "value") + "());") + "}\n");
+        boolean family = Set.of("setup", "deep").contains(scenario);
+        write(root, "module-a/src/test/java/example/OuterTest.java", "package example; import org.junit.jupiter.api.*; import static org.junit.jupiter.api.Assertions.*; class OuterTest {\n"
+                + (family ? "@BeforeEach void setup() { int expected = 1; assertEquals(expected, Other.value()); }\n"
+                        + nestedMethod("OuterTest", "direct", "assertEquals(1, Other.value());") : "")
+                + "@Nested class Inner {\n" + nestedMethod("OuterTest$Inner", "nested", "assertEquals(1, Other.value());")
+                + (family ? "@Nested class Deep {\n" + nestedMethod("OuterTest$Inner$Deep", "leaf", "assertEquals(1, Other.value());") + "}\n" : "")
+                + "}\n" + (family ? "@Nested class Sibling {\n" + nestedMethod("OuterTest$Sibling", "sibling", "assertEquals(1, Other.value());") + "}\n" : "") + "}\n");
+        commit(root, "passing nested baseline"); return root;
+    }
+    private static String nestedMethod(String type, String method, String assertion) {
+        return "@Test void " + method + "() throws Exception { java.nio.file.Files.writeString(java.nio.file.Path.of(\"target/executed.txt\"), \""
+                + type + "#" + method + "\\n\", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); " + assertion + " }\n";
+    }
+
     @ParameterizedTest(name = "published workflow: paired={0}")
     @ValueSource(booleans = {true, false})
     void collectedPublishedMapDrivesActualExecutionAcrossHeads(boolean paired) throws Exception {

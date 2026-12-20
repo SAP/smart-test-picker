@@ -38,6 +38,14 @@ do not bind `smart-test` into the lifecycle it invokes. `NONE` executes no tests
 Schema-v3 selection requires the explicit frozen revisions; it never falls back to the
 logical workspace-selection path when those inputs are omitted.
 
+Native schema-v3 selection treats a changed Java test source as a whole test family: direct
+methods, Jupiter `@Nested` children, siblings and deeper descendants, even when the outer class
+has no direct test. An outer fixture can affect every descendant, so this is file-level rather
+than changed-method selection. Binary names and parameter signatures stay intact. Shared sources
+select all runnable module/provider occurrences without inferring unique ownership from the path.
+Production-only changes retain target-specific coverage. Maps with correct nested identities
+need no migration or recollection.
+
 ## Collector isolation
 
 Core's SPI components are inactive unless the test JVM receives

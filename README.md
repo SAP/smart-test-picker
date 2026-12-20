@@ -198,6 +198,12 @@ java -jar "$STP_CLI" select-tests --map stp-run/coverage-map.json.gz \
 This writes a selection decision; it does not execute tests. Honor `FULL_SUITE`, `BASE_OUT_OF_DATE`
 and `ERROR` instead of treating every response as a filtered test list.
 
+Native schema-v3 selection treats a changed Java test file as a whole test family: direct methods,
+siblings and deeper `@Nested` descendants are selected, even without a direct test on the outer
+class or a production coverage edge. A shared source selects each runnable execution target;
+production-only changes retain target-specific coverage. Maps with correct nested identities
+do not need recollection.
+
 ## Safety and known limitations
 
 Inventory follows the effective provider/Test task selection. An assignment may only narrow it.
