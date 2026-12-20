@@ -32,8 +32,16 @@ class MavenInventoryFiltersIntegrationTest {
     private static final List<String> VERSIONS = List.of("3.2.5", "3.5.6", "3.6.1");
     @TempDir Path temporary;
 
+    private static Stream<String> selectedVersions() {
+        String selected = System.getProperty("stp.test.providerVersion");
+        if (selected != null && !VERSIONS.contains(selected)) {
+            throw new IllegalArgumentException("Unknown provider matrix version: " + selected);
+        }
+        return VERSIONS.stream().filter(version -> selected == null || version.equals(selected));
+    }
+
     static Stream<Arguments> selections() {
-        return VERSIONS.stream().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
+        return selectedVersions().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
                 Stream.of("defaults", "plain", "regex", "negative", "files", "files-and-lists", "pom-test-class",
                         "pom-test-method", "pom-test-wildcard", "tags", "tag-expression", "include-engine",
                         "exclude-engine", "execution", "profile", "shapes", "combined")
@@ -80,7 +88,7 @@ class MavenInventoryFiltersIntegrationTest {
     }
 
     static Stream<Arguments> unsupported() {
-        return VERSIONS.stream().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
+        return selectedVersions().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
                 Stream.of("dependenciesToScan", "suiteXmlFiles", "legacy-provider", "cli-test")
                         .map(kind -> Arguments.of(version, provider, kind))));
     }
@@ -225,7 +233,7 @@ class MavenInventoryFiltersIntegrationTest {
     }
 
     static Stream<Arguments> exactMappings() {
-        return VERSIONS.stream().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
+        return selectedVersions().flatMap(version -> Stream.of("surefire", "failsafe").flatMap(provider ->
                 Stream.of("includes", "pom-test", "file", "execution").map(kind -> Arguments.of(version, provider, kind))));
     }
 
@@ -263,7 +271,7 @@ class MavenInventoryFiltersIntegrationTest {
     }
 
     static Stream<Arguments> overloadedMappings() {
-        return VERSIONS.stream().flatMap(version -> Stream.of("surefire", "failsafe")
+        return selectedVersions().flatMap(version -> Stream.of("surefire", "failsafe")
                 .map(provider -> Arguments.of(version, provider)));
     }
 

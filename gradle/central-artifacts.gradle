@@ -15,6 +15,11 @@ def moduleDescriptions = [
 def signingKey = providers.environmentVariable('STP_SIGNING_KEY')
 def signingPassword = providers.environmentVariable('STP_SIGNING_PASSWORD')
 def repository = layout.buildDirectory.dir('readiness/central-repository')
+def centralUpload = providers.gradleProperty('centralUpload').orElse('false').get().toBoolean()
+// Reject before the publishing plugin can select its remote SNAPSHOT repository.
+if (centralUpload && version.toString().endsWith('-SNAPSHOT')) {
+    throw new GradleException('Central upload requires a non-SNAPSHOT stpVersion.')
+}
 
 def prerequisites = tasks.register('verifyCentralBundlePrerequisites') {
     doLast {
@@ -49,6 +54,13 @@ subprojects { child ->
         }
     }
     plugins.withId('maven-publish') {
+        // Opt in explicitly so normal builds and local publication cannot upload.
+        // The base plugin keeps our existing publications, including shaded jars and the marker.
+        if (centralUpload) {
+            child.pluginManager.apply('com.vanniktech.maven.publish.base')
+            child.mavenPublishing.publishToMavenCentral(false)
+            child.tasks.named('prepareMavenCentralPublishing') { dependsOn prerequisites }
+        }
         child.pluginManager.apply('signing')
         publishing.repositories.maven { name = 'centralBundle'; url = repository }
         publishing.publications.withType(MavenPublication).configureEach { publication ->
@@ -60,7 +72,7 @@ subprojects { child ->
             }
         }
         child.extensions.configure(org.gradle.plugins.signing.SigningExtension) { signing ->
-            signing.required { gradle.taskGraph.hasTask(':centralBundle') }
+            signing.required { centralUpload || gradle.taskGraph.hasTask(':centralBundle') }
             if (signingKey.isPresent()) {
                 signing.useInMemoryPgpKeys(signingKey.get(), signingPassword.orElse('').get())
             }

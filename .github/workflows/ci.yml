@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Smart Test Picker contributors
+# SPDX-License-Identifier: Apache-2.0
 name: CI
 
 on:
@@ -5,29 +7,110 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  artifacts:
+    name: Artifacts (Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        java-version: [ '17', '21' ]
-
+        java: ['17', '21']
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up JDK ${{ matrix.java-version }}
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          java-version: ${{ matrix.java-version }}
-          distribution: 'temurin'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          cache-read-only: false
+      - name: Compile, package and run non-test checks
+        run: ./gradlew --no-daemon --console=plain assemble check -x test stageReadinessArtifacts --build-cache --parallel --max-workers=2 --profile
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-verification-java-${{ matrix.java }}
+          path: |
+            build/readiness/staging/
+            build/reports/profile/
+          retention-days: 14
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+  tests:
+    name: Tests (${{ matrix.suite.id }}, Java ${{ matrix.java }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+        suite:
+          - {id: small-modules, group: small, version: ''}
+          - {id: gradle, group: gradle, version: ''}
+          - {id: gradle-8.14, group: gradle-inventory, version: '8.14'}
+          - {id: gradle-9.5.1, group: gradle-inventory, version: '9.5.1'}
+          - {id: gradle-9.7.1, group: gradle-inventory, version: '9.7.1'}
+          - {id: gradle-9.9.1, group: gradle-inventory, version: '9.9.1'}
+          - {id: maven, group: maven, version: ''}
+          - {id: maven-reactor, group: maven-reactor, version: ''}
+          - {id: maven-3.2.5, group: maven-inventory, version: '3.2.5'}
+          - {id: maven-3.5.6, group: maven-inventory, version: '3.5.6'}
+          - {id: maven-3.6.1, group: maven-inventory, version: '3.6.1'}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          cache-read-only: false
+      - name: Show Maven used by integration tests
+        run: mvn --version
+      - name: Run fresh tests in an isolated runner
+        run: >-
+          ./gradlew --no-daemon --console=plain ciTest
+          -PciGroup=${{ matrix.suite.group }} -PciMatrixVersion=${{ matrix.suite.version }}
+          --build-cache --parallel --max-workers=2 --profile
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.suite.id }}-java-${{ matrix.java }}
+          path: |
+            **/build/test-results/test/*.xml
+            **/build/reports/tests/test/
+            **/build/reports/jacoco/test/
+            build/reports/profile/
+          retention-days: 14
 
-      - name: Build and test
-        run: ./gradlew build
+  # Retain the existing required-check names; neither skipped nor failed jobs may pass this gate.
+  build:
+    if: always()
+    needs: [artifacts, tests]
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        java-version: ['17', '21']
+    steps:
+      - name: Require all artifacts and test partitions
+        env:
+          ARTIFACTS_RESULT: ${{ needs.artifacts.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+        run: |
+          test "$ARTIFACTS_RESULT" = success
+          test "$TESTS_RESULT" = success

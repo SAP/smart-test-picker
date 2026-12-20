@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Smart Test Picker contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Partition the existing Test tasks, not the tests executed by STP in fixture builds.
+// Without ciGroup, the normal build and test commands retain their full suites and cache policy.
+def selectedGroup = providers.gradleProperty('ciGroup').orNull
+def matrixVersion = providers.gradleProperty('ciMatrixVersion').orElse('').get()
+def gradleMatrix = ['com.sap.oss.smarttestpicker.GradleInventoryFiltersFunctionalTest.inventoryEqualsNormalExecution']
+def mavenMatrix = [
+    'inventoryEqualsOrdinaryProvider',
+    'unsupportedSelectionFailsWithoutPartialInventory',
+    'preparedMappingRunsExactlyAssignment',
+    'providerOnlyEnginesRejectWithoutPartialInventory',
+    'preparedMappingDoesNotWidenAnOverloadedMethodAssignment',
+    'preparedMappingAcceptsAllOverloads'
+].collect { "com.sap.oss.smarttestpicker.maven.MavenInventoryFiltersIntegrationTest.${it}".toString() }
+def reactor = 'com.sap.oss.smarttestpicker.maven.ReactorHeadTestInventoryMojoIntegrationTest'
+def groups = [
+    small: ['smart-test-picker-common', 'smart-test-picker-core', 'smart-test-picker-cli',
+            'stp-runtime', 'stp-junit-adapter', 'stp-agent'],
+    gradle: ['smart-test-picker'],
+    'gradle-inventory': ['smart-test-picker'],
+    maven: ['smart-test-picker-maven'],
+    'maven-reactor': ['smart-test-picker-maven'],
+    'maven-inventory': ['smart-test-picker-maven']
+]
+def versions = ['gradle-inventory': ['8.14', '9.5.1', '9.7.1', '9.9.1'],
+                'maven-inventory': ['3.2.5', '3.5.6', '3.6.1']]
+
+if (selectedGroup != null) {
+    if (!groups.containsKey(selectedGroup)) throw new GradleException("Unknown ciGroup '${selectedGroup}'; expected ${groups.keySet()}")
+    if (versions.containsKey(selectedGroup) ? !versions[selectedGroup].contains(matrixVersion) : !matrixVersion.isEmpty()) {
+        throw new GradleException("Invalid ciMatrixVersion '${matrixVersion}' for ciGroup '${selectedGroup}'")
+    }
+    groups[selectedGroup].each { module ->
+        project(":${module}").plugins.withId('java') {
+            project(":${module}").tasks.named('test', Test) {
+                // Reuse compilation and dependency caches, never a previous CI test result.
+                outputs.upToDateWhen { false }
+                outputs.cacheIf { false }
+                switch (selectedGroup) {
+                    case 'gradle':
+                        gradleMatrix.each { filter.excludeTestsMatching(it) }
+                        break
+                    case 'gradle-inventory':
+                        gradleMatrix.each { filter.includeTestsMatching(it) }
+                        systemProperty 'stp.test.gradleVersion', matrixVersion
+                        break
+                    case 'maven':
+                        mavenMatrix.each { filter.excludeTestsMatching(it) }
+                        filter.excludeTestsMatching(reactor)
+                        break
+                    case 'maven-reactor':
+                        filter.includeTestsMatching(reactor)
+                        break
+                    case 'maven-inventory':
+                        mavenMatrix.each { filter.includeTestsMatching(it) }
+                        systemProperty 'stp.test.providerVersion', matrixVersion
+                        break
+                }
+            }
+        }
+    }
+}
+
+tasks.register('ciTest') {
+    group = 'verification'
+    description = 'Runs one isolated CI test partition; requires ciGroup and, for matrices, ciMatrixVersion.'
+    if (selectedGroup != null) dependsOn groups[selectedGroup].collect { ":${it}:test" }
+    doFirst {
+        if (selectedGroup == null) throw new GradleException('ciTest requires -PciGroup; use test for the full local suite.')
+    }
+}

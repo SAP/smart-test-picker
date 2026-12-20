@@ -52,6 +52,9 @@ artifact signatures plus MD5, SHA-1, SHA-256 and SHA-512 digests. Do not commit 
 Use only a disposable test key when checking readiness; a test-signed bundle is
 not a release artifact.
 
+See [Releasing](releasing.md) for PR verification, GitHub environment secrets and
+staging with the Gradle publishing plugin for manual Central publication.
+
 `verifyReadinessBundle -PreadinessBundle=<zip>` checks a built archive. Set
 `STP_READINESS_PUBLIC_KEYRING` to the disposable key's exported public keyring for
 signature verification. `verifyReadinessLicenses` runs REUSE; `REUSE` can name its
