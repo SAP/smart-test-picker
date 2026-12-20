@@ -66,7 +66,7 @@ class GradleExecutableRoutingFunctionalTest {
 		String revision = command(project, "git", "rev-parse", "HEAD").trim();
 		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.schemaVersion=3",
-						"-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + revision,
+						"-Dstp.revision=" + revision,
 						"-Dstp.mappingTestTasks=:integrationTest", "--stacktrace")
 				.forwardOutput().build();
 		assertNotNull(result.task(":generateGradleExecutableHeadTestInventory"));
@@ -85,7 +85,7 @@ class GradleExecutableRoutingFunctionalTest {
 		GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withGradleVersion("9.7.1")
 				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.schemaVersion=3",
-						"-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + revision,
+						"-Dstp.revision=" + revision,
 						"-Dstp.mappingTestTasks=:test,:integrationTest").build();
 		var inventory = new ExecutableHeadTestInventoryCodec().read(
 				project.resolve("build/executable-head-test-inventory.json").toFile());
@@ -107,7 +107,7 @@ class GradleExecutableRoutingFunctionalTest {
 		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withGradleVersion("9.7.1")
 				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.schemaVersion=3",
-						"-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + revision,
+						"-Dstp.revision=" + revision,
 						"-Dstp.mappingTestTasks=:integrationTest").build();
 		assertNotNull(result.task(":generateGradleExecutableHeadTestInventory"));
 	}
@@ -119,7 +119,7 @@ class GradleExecutableRoutingFunctionalTest {
 				List.of("-Dstp.revision=" + command(project, "git", "rev-parse", "HEAD").trim(), "-Dstp.mappingTestTasks=:missing"),
 				List.of("-Dstp.revision=" + command(project, "git", "rev-parse", "HEAD").trim(), "-Dstp.mappingTestTasks=test"))) {
 			var invocation = new java.util.ArrayList<>(List.of("generateGradleExecutableHeadTestInventory",
-					"-Dstp.schemaVersion=3", "-Dstp.executableInventoryDiscovery=true"));
+					"-Dstp.schemaVersion=3"));
 			invocation.addAll(arguments);
 			assertThrows(org.gradle.testkit.runner.UnexpectedBuildFailure.class, () -> GradleRunner.create()
 					.withProjectDir(project.toFile()).withPluginClasspath().withArguments(invocation).build());
@@ -204,7 +204,7 @@ class GradleExecutableRoutingFunctionalTest {
 		GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withGradleVersion("9.7.1")
 				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.schemaVersion=3",
-						"-Dstp.executableInventoryDiscovery=true", "-Dfixture.revision=" + revision).build();
+						"-Dfixture.revision=" + revision).build();
 
 		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withArguments("generateSmartTestMapping", "-Dfixture.revision=" + revision, "--stacktrace")
@@ -286,7 +286,7 @@ class GradleExecutableRoutingFunctionalTest {
 		GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withGradleVersion("9.7.1")
 				.withArguments("generateGradleExecutableHeadTestInventory", "-Dstp.schemaVersion=3",
-						"-Dstp.executableInventoryDiscovery=true", "-Dfixture.revision=" + revision).build();
+						"-Dfixture.revision=" + revision).build();
 		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
 				.withArguments("generateSmartTestMapping", "-Dfixture.revision=" + revision, "--stacktrace")
 				.forwardOutput().build();
