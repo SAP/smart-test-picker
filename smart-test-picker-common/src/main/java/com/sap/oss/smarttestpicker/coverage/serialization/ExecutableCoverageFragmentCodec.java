@@ -38,7 +38,10 @@ public final class ExecutableCoverageFragmentCodec
 		{
 			String json = new String(bytes, StandardCharsets.UTF_8); ExecutableCoverageJson.rejectDuplicateTestProperties(json);
 			JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-			int version = root.get("schemaVersion").getAsInt();
+			var schema = root.get("schemaVersion");
+			if (schema == null || !schema.isJsonPrimitive() || !schema.getAsJsonPrimitive().isNumber())
+				throw new IllegalArgumentException("Coverage fragment schemaVersion must be an integer");
+			int version = Integer.parseInt(schema.getAsString());
 			if (version != CoverageMapContract.SCHEMA_V3) throw incompatible(version, "fragment");
 			ExecutableCoverageFragment result = new ExecutableCoverageFragment(version,
 					new CoverageMapRevision(ExecutableCoverageJson.required(root, "revision")),
