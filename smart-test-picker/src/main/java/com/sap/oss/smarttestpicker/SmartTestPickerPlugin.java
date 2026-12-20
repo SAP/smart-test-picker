@@ -271,7 +271,10 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 					&& ext.getRemoteStore().getPush().getOrElse(false));
 		});
 
-		project.afterEvaluate(p -> coverageSchema(Integer.toString(ext.getRuntimeSchemaVersion().get())));
+		project.afterEvaluate(p -> {
+			coverageSchema(Integer.toString(ext.getRuntimeSchemaVersion().get()));
+			CoverageCollectorType.parse(ext.getCoverageCollector().get());
+		});
 
 		if (project == project.getRootProject()) project.getGradle().projectsEvaluated(gradle -> {
 			boolean selecting = GradleSelectedTests.requested(project, "selectTests") || GradleSelectedTests.requested(project, "smartTest");
