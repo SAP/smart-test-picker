@@ -14,6 +14,7 @@ import com.sap.oss.smarttestpicker.coverage.ExecutableTestSharder;
 import com.sap.oss.smarttestpicker.coverage.model.*;
 import com.sap.oss.smarttestpicker.coverage.serialization.*;
 import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -147,6 +148,114 @@ class MavenPublishedSelectionWorkflowTest {
     private static String nestedMethod(String type, String method, String assertion) {
         return "@Test void " + method + "() throws Exception { java.nio.file.Files.writeString(java.nio.file.Path.of(\"target/executed.txt\"), \""
                 + type + "#" + method + "\\n\", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); " + assertion + " }\n";
+    }
+
+    @Test
+    void staleIntegrationFailsWithoutExecutingPreviousSelection() throws Exception {
+        Path root = fixture();
+        String base = git(root, "rev-parse", "HEAD");
+        var head = new ExecutableHeadTestInventoryCodec().read(inventory(root, base).toFile());
+        assertEquals(Set.of(A, B), head.runnableTests());
+        var plan = ExecutableTestSharder.shard(new ExecutableTestInventory(new CoverageMapRevision(base), head.runnableTests()), 2);
+        Path pairs = Files.createDirectories(root.resolve("target/pairs"));
+        for (var entry : plan.assignments().entrySet()) {
+            String shard = entry.getKey().value();
+            Path assignment = pairs.resolve("tests-" + shard + ".json");
+            Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                    1, plan.revision(), entry.getKey(), entry.getValue())));
+            Path fragment = pairs.resolve("fragment-" + shard + ".json");
+            var collected = maven(root, PLUGIN + "prepare-reactor-executable-mapping", "verify",
+                    PLUGIN + "aggregate-reactor-coverage-fragment", "-Dfixture.mapping=true",
+                    "-DsmartTestPicker.schemaVersion=3", "-DsmartTestPicker.testsFile=" + assignment,
+                    "-DsmartTestPicker.revision=" + base, "-DsmartTestPicker.shardId=" + shard,
+                    "-DsmartTestPicker.fragmentOutput=" + fragment,
+                    "-DsmartTestPicker.evidenceOutput=" + root.resolve("target/evidence-" + shard + ".json"));
+            assertEquals(0, collected.exitCode(), collected.output());
+            var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+            assertTrue(decoded.collectionCompleted());
+            assertEquals(entry.getValue(), decoded.tests().keySet());
+            assertTrue(decoded.unmapped().isEmpty());
+            assertEdges(decoded.tests());
+        }
+        Path mapFile = root.resolve("target/test-coverage-map.json");
+        assertCli(root, "join-fragments", "--dir", pairs.toString(), "--expected-shards", "2", "--output", mapFile.toString());
+        var published = new ExecutableCoverageMapCodec().read(mapFile);
+        assertEquals(CoverageMapLifecycleState.PUBLISHED, published.lifecycleState());
+        assertTrue(published.completeness().isComplete());
+        assertEquals(Set.of(A, B), published.tests().keySet());
+        byte[] publishedBytes = Files.readAllBytes(mapFile);
+
+        source(root, "A", "Math.abs(-1)");
+        String prHead = commit(root, "change production A");
+        clearExecutionResults(root);
+        var selected = maven(root, "test-compile", PLUGIN + "smart-test",
+                "-DsmartTestPicker.integrationRevision=" + base, "-DsmartTestPicker.prBaseRevision=" + base,
+                "-DsmartTestPicker.prHeadRevision=" + prHead);
+        assertEquals(0, selected.exitCode(), selected.output());
+        Path decision = root.resolve("target/selected-tests.json");
+        Path report = root.resolve("target/explicit-pr-selection-result.json");
+        assertSelection(read(decision), Set.of(A));
+        assertExecuted(root, Set.of(A));
+        byte[] previousReport = Files.readAllBytes(report);
+        for (String module : List.of("a", "b"))
+            assertTrue(Files.isRegularFile(root.resolve("module-" + module + "/target/stp/selected-surefire-default-test.includes")));
+        assertArrayEquals(publishedBytes, Files.readAllBytes(mapFile));
+
+        git(root, "checkout", "-b", "integration", base);
+        write(root, "integration.txt", "Independent integration change\n");
+        String integration = commit(root, "advance integration independently");
+        git(root, "checkout", "--detach", prHead);
+        assertEquals(base, git(root, "merge-base", base, integration));
+        assertEquals(base, git(root, "merge-base", base, prHead));
+        assertEquals(base, git(root, "merge-base", integration, prHead));
+        clearExecutionResults(root);
+        var blocked = maven(root, "test-compile", PLUGIN + "smart-test",
+                "-DsmartTestPicker.integrationRevision=" + integration, "-DsmartTestPicker.prBaseRevision=" + base,
+                "-DsmartTestPicker.prHeadRevision=" + prHead);
+        String reason = "BASE_OUT_OF_DATE: integration revision is not an ancestor of PR head revision";
+        assertEquals("BASE_OUT_OF_DATE", read(report).get("status").getAsString());
+        assertEquals(reason, read(report).get("reason").getAsString());
+        assertFalse(Arrays.equals(previousReport, Files.readAllBytes(report)), "The blocked decision must replace the prior successful report");
+        assertFalse(Files.exists(decision), "A blocked run must not leave a runnable selection");
+        for (String module : List.of("a", "b")) {
+            assertFalse(Files.exists(root.resolve("module-" + module + "/target/stp/selected-surefire-default-test.includes")));
+            assertFalse(Files.exists(root.resolve("module-" + module + "/target/surefire-reports")));
+        }
+        assertExecuted(root, Set.of());
+        assertArrayEquals(publishedBytes, Files.readAllBytes(mapFile));
+        System.out.println("Stale integration: outer exit=" + blocked.exitCode() + ", status=BASE_OUT_OF_DATE, executions=[]");
+        assertNotEquals(0, blocked.exitCode(), blocked.output());
+        assertTrue(blocked.output().contains(reason), blocked.output());
+        assertTrue(blocked.output().contains("Update the PR with integration revision " + integration), blocked.output());
+        assertTrue(blocked.output().contains("rerun"), blocked.output());
+
+        for (String control : List.of("selected", "none", "full-suite")) {
+            String revision = control.equals("none") ? base : prHead;
+            git(root, "checkout", "--detach", revision);
+            clearExecutionResults(root);
+            var result = maven(root, "test-compile", PLUGIN + "smart-test",
+                    "-DsmartTestPicker.integrationRevision=" + base, "-DsmartTestPicker.prBaseRevision=" + base,
+                    "-DsmartTestPicker.prHeadRevision=" + revision,
+                    "-DsmartTestPicker.maxCommitDistance=" + (control.equals("full-suite") ? "0" : "500"));
+            assertEquals(0, result.exitCode(), result.output());
+            Set<ExecutableTestIdentity> expected = control.equals("none") ? Set.of()
+                    : control.equals("full-suite") ? Set.of(A, B) : Set.of(A);
+            if (control.equals("full-suite")) assertEquals("FULL_SUITE", read(decision).get("status").getAsString());
+            else assertSelection(read(decision), expected);
+            assertExecuted(root, expected);
+            assertArrayEquals(publishedBytes, Files.readAllBytes(mapFile));
+            System.out.println("After blocked run: " + control + ", outer exit=" + result.exitCode() + ", executed=" + expected);
+        }
+    }
+
+    private static void clearExecutionResults(Path root) throws Exception {
+        clearMarkers(root);
+        for (String module : List.of("a", "b")) {
+            Path reports = root.resolve("module-" + module + "/target/surefire-reports");
+            if (Files.isDirectory(reports)) try (var files = Files.walk(reports)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
+        }
     }
 
     @ParameterizedTest(name = "published workflow: paired={0}")
