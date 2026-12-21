@@ -46,7 +46,9 @@ class NestedTestSourceSelectionTest {
         init(path);
         String base = git("rev-parse", "HEAD");
         var test = new TestIdentity(binary, "parameterized", "java.lang.String");
-        Set<TestIdentity> tests = Set.of(test);
+        // Keep the source represented, so unrelated candidate names test matching rather than helper fallback.
+        var represented = new TestIdentity(source + "$Control", "control");
+        Set<TestIdentity> tests = Set.of(test, represented);
         Path executable = executableMap(base, tests);
         write(path, "// assertion changed\n");
         String head = commit();
@@ -59,8 +61,8 @@ class NestedTestSourceSelectionTest {
         assertTrue(v3.executableContext().orElseThrow().map().unmapped().isEmpty());
         assertEquals(ids, v3.executableContext().orElseThrow().map().completeness().expectedTests(),
                 "No new occurrence may hide a missed changed test");
-        assertEquals(matches ? "SELECTED" : "NONE", v3.output().orElseThrow().getStatus());
-        assertEquals(matches ? ids.stream().map(Object::toString).sorted().toList() : List.of(),
+        assertEquals("SELECTED", v3.output().orElseThrow().getStatus());
+        assertEquals(occurrences(matches ? tests : Set.of(represented)).stream().map(Object::toString).sorted().toList(),
                 v3.output().orElseThrow().getSelectedExecutableTests());
     }
 

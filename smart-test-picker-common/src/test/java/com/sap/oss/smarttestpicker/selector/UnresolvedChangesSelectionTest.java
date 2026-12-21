@@ -37,6 +37,8 @@ class UnresolvedChangesSelectionTest {
             "src/main/resources/example/Fake.java, resource",
             "module/src/main/resources/example/Fake.java, resource",
             "module/src/test/resources/example/Fake.java, resource",
+            "src/main/resources/src/main/java/example/Fake.java, resource",
+            "module/src/test/resources/src/test/java/example/Owner.java, resource",
             "pom.xml, build",
             "module/pom.xml, build",
             "build.gradle, build",
@@ -44,7 +46,9 @@ class UnresolvedChangesSelectionTest {
             "gradle.properties, build",
             "src/main/kotlin/example/Price.kt, source",
             "module/src/main/groovy/example/Price.groovy, source",
-            "custom/input.dat, input"
+            "custom/input.dat, input",
+            "custom/Tax.java, input",
+            "notsrc/main/java/example/Tax.java, input"
     })
     void unresolvedPathRequiresFullSuiteWithItsCategoryAndDiagnostics(String path, String category) throws Exception {
         initialize();
@@ -94,7 +98,9 @@ class UnresolvedChangesSelectionTest {
             "src/main/java/example/Tax.java, custom/Tax.java",
             "custom/Tax.java, src/main/java/example/Tax.java",
             "src/main/resources/price.txt, custom/price.txt",
-            "custom/price.txt, src/main/resources/price.txt"
+            "custom/price.txt, src/main/resources/price.txt",
+            "src/test/java/example/Owner.java, src/test/java/example/Data.java",
+            "src/test/java/example/Data.java, src/test/java/example/Owner.java"
     })
     void bothRenameSidesRemainVisibleAndUnsafe(String from, String to) throws Exception {
         initialize();
@@ -181,6 +187,7 @@ class UnresolvedChangesSelectionTest {
         write("src/main/java/example/Tax.java", "class Tax {}\n");
         base = commit();
         map = root.resolve("evidence/map.gz");
+        Files.createDirectories(map.getParent());
         publish(TESTS);
     }
 
