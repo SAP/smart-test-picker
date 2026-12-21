@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Smart Test Picker contributors
+// SPDX-License-Identifier: Apache-2.0
+import com.sap.oss.smarttestpicker.coverage.ExecutableTestSharder
+import com.sap.oss.smarttestpicker.coverage.model.CoverageMapRevision
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableShardAssignment
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestInventory
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableShardAssignmentCodec
+import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec
+
+plugins {
+    id 'java'
+    id 'com.sap.oss.smart-test-picker'
+}
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri(providers.environmentVariable('STP_REPOSITORY').get()) } }
+        filter { includeGroupByRegex 'com\\.sap\\.oss.*' }
+    }
+    mavenCentral()
+}
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.9.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.9.3'
+}
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+test { useJUnitPlatform() }
+smartTestPicker {
+    mappingTestTasks = [':test']
+    integrationRevision = providers.systemProperty('demo.integration')
+    prBaseRevision = providers.systemProperty('demo.base')
+    prHeadRevision = providers.systemProperty('demo.head')
+}
+
+// Example build tasks, not STP CLI commands. They also accept a Maven-generated inventory.
+def inventory = layout.projectDirectory.file(providers.gradleProperty('inventoryFile')
+        .orElse('build/executable-head-test-inventory.json').get()).asFile
+def assignmentDirectory = layout.projectDirectory.dir(providers.gradleProperty('assignmentDirectory')
+        .orElse('.stp/pairs').get()).asFile
+tasks.register('writeStpAssignment') {
+    inputs.file(inventory)
+    outputs.dir(assignmentDirectory)
+    doLast {
+        def head = new ExecutableHeadTestInventoryCodec().read(inventory)
+        def plan = ExecutableTestSharder.shard(new ExecutableTestInventory(
+                new CoverageMapRevision(head.revision()), head.runnableTests()), 1)
+        if (plan.assignments().isEmpty()) throw new GradleException('This demo requires a non-empty inventory')
+        assignmentDirectory.mkdirs()
+        plan.assignments().each { shard, tests ->
+            new File(assignmentDirectory, "tests-${shard.value()}.json").bytes =
+                    new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                            1, plan.revision(), shard, tests))
+        }
+    }
+}
+def publishedMap = layout.projectDirectory.file(providers.gradleProperty('mapFile')
+        .orElse('build/test-coverage-map.json').get()).asFile
+tasks.register('inspectStpMap') {
+    inputs.file(publishedMap)
+    doLast {
+        def map = new ExecutableCoverageMapCodec().read(publishedMap.toPath())
+        logger.lifecycle("revision=${map.revision().value()} state=${map.lifecycleState()} complete=${map.completeness().isComplete()}")
+        map.tests().keySet().sort().each { logger.lifecycle(it.toString()) }
+        logger.lifecycle("mapped=${map.tests().size()} unmapped=${map.unmapped().size()}")
+    }
+}

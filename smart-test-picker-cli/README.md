@@ -4,7 +4,7 @@ Standalone command-line tool for the coverage pipeline, built with [picocli](htt
 
 For schema 3 use `join-fragments` and explicit-PR `select-tests` with an executable head inventory.
 The shaded artifact is published as `com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0-SNAPSHOT`;
-run it with `java -jar`. See the [end-to-end quick start](../README.md#quick-start-cli-join-and-selection)
+run it with `java -jar`. See the [end-to-end walkthrough](../docs/native-v3-walkthrough.md)
 and [complete option reference](../docs/configuration-reference.md#cli-commands-and-options).
 `generate-map`, `merge-maps`, `query`, `generate-report` and `refreshed-report` use legacy map/report
 structures, not the streaming schema-v3 map. Remote push/pull transports bytes without converting formats.

@@ -2,6 +2,9 @@
 
 Gradle plugin for regression test selection. Registers tasks that automate the full pipeline: coverage map generation, test selection, filtered test execution, and HTML reporting.
 
+Start with the [native v3 walkthrough](../docs/native-v3-walkthrough.md) for a runnable example,
+including actual selected execution and ordinary builds before and afterwards.
+
 ## Native schema-v3 selection and execution
 
 Coverage schema defaults to 3; no other value is supported. Set the frozen `integrationRevision`, `prBaseRevision`
@@ -90,7 +93,7 @@ The plugin registers the following tasks:
 
 ## Workflow
 
-Use the [complete quick start](../README.md#quick-start-gradle) for executable inventory,
+Use the [complete walkthrough](../docs/native-v3-walkthrough.md) for executable inventory,
 assignment, mapping, joining and selection. Ordinary `help`, `test` and `build` do not require
 an assignment and do not activate STP collection. Discovery is also assignment-free; invoke its
 task directly. Mapping requires a revision-bound executable assignment.

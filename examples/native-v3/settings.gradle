@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: 2026 SAP SE or an SAP affiliate company and Smart Test Picker contributors
+// SPDX-License-Identifier: Apache-2.0
+pluginManagement {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(providers.environmentVariable('STP_REPOSITORY').get()) } }
+            filter { includeGroupByRegex 'com\\.sap\\.oss.*' }
+        }
+        mavenCentral()
+    }
+    plugins { id 'com.sap.oss.smart-test-picker' version providers.gradleProperty('stpVersion').get() }
+}
+rootProject.name = 'native-v3-demo'
