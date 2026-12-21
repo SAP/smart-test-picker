@@ -38,6 +38,13 @@ do not bind `smart-test` into the lifecycle it invokes. `NONE` executes no tests
 Schema-v3 selection requires the explicit frozen revisions; it never falls back to the
 logical workspace-selection path when those inputs are omitted.
 
+When preflight returns `BASE_OUT_OF_DATE`, `smart-test` fails Maven before running tests.
+It preserves the fresh status and original reason in `target/explicit-pr-selection-result.json`
+and removes the previous runnable selection and provider filters. Update the PR with the
+integration revision and rerun. CI can distinguish this blocked verification from a successful
+`NONE` by the nonzero process exit; `NONE` still succeeds without running tests. This rule is
+specific to `smart-test`; selection-only goal contracts are unchanged.
+
 Native schema-v3 selection treats a changed Java test source as a whole test family: direct
 methods, Jupiter `@Nested` children, siblings and deeper descendants, even when the outer class
 has no direct test. An outer fixture can affect every descendant, so this is file-level rather

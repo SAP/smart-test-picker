@@ -103,8 +103,8 @@ public class SmartTestMojo extends AbstractMojo
 		if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
 		if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 		{
-			getLog().warn("[SmartTestPicker] PR base is out of date — no selective execution performed");
-			return;
+			throw new MojoExecutionException("Verification blocked (" + explicit.status() + "): " + explicit.reason()
+					+ ". Update the PR with integration revision " + integrationRevision + " and rerun smart-test.");
 		}
 		output = explicit.output().orElseThrow();
 		getLog().info("[SmartTestPicker] Status: " + output.getStatus() + " — " + output.getReason());
