@@ -64,7 +64,7 @@ public abstract class GenerateTestCoverageJsonTask extends DefaultTask
 				if (state.equals("COVERED") && !new File(reports, file.getName().replace(".status", ".xml")).isFile())
 					throw new org.gradle.api.GradleException("Missing JaCoCo setup XML: " + file);
 			} else if (!new com.sap.oss.smarttestpicker.mapper.CoverageMapperJaxb(reports)
-					.readSchemaV2Coverage(file).coveredClasses().isEmpty()) {
+					.readJacocoCoverage(file).coveredClasses().isEmpty()) {
 				throw new org.gradle.api.GradleException("Legacy Gradle JaCoCo mapping cannot represent positive setup coverage; "
 						+ "use executable schema 3 with an authoritative task assignment");
 			}

@@ -38,8 +38,11 @@ public final class ExecutableCoverageFragmentCodec
 		{
 			String json = new String(bytes, StandardCharsets.UTF_8); ExecutableCoverageJson.rejectDuplicateTestProperties(json);
 			JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-			int version = root.get("schemaVersion").getAsInt();
-			if (version != CoverageMapContract.SCHEMA_V3) throw incompatible(version, "fragment");
+			var schema = root.get("schemaVersion");
+			if (schema == null || !schema.isJsonPrimitive() || !schema.getAsJsonPrimitive().isNumber())
+				throw new IllegalArgumentException("Coverage fragment schemaVersion must be an integer");
+			int version = Integer.parseInt(schema.getAsString());
+			if (version != CoverageMapContract.SCHEMA_VERSION) throw incompatible(version, "fragment");
 			ExecutableCoverageFragment result = new ExecutableCoverageFragment(version,
 					new CoverageMapRevision(ExecutableCoverageJson.required(root, "revision")),
 					new ShardId(ExecutableCoverageJson.required(root, "shardId")),
@@ -59,7 +62,7 @@ public final class ExecutableCoverageFragmentCodec
 	{
 		return new CoverageMapValidationException(ExecutableCoverageMapValidator.error(
 				ValidationCategory.INCOMPATIBLE_SCHEMA,
-				version > CoverageMapContract.SCHEMA_V3 ? ValidationCode.HIGHER_SCHEMA_VERSION : ValidationCode.SCHEMA_VERSION_MISMATCH,
+				version > CoverageMapContract.SCHEMA_VERSION ? ValidationCode.HIGHER_SCHEMA_VERSION : ValidationCode.SCHEMA_VERSION_MISMATCH,
 				"Unsupported executable coverage-" + artifact + " schema version: " + version));
 	}
 }

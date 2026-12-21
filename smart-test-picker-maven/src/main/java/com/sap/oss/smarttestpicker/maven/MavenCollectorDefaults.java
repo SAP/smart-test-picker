@@ -4,12 +4,12 @@ package com.sap.oss.smarttestpicker.maven;
 
 import com.sap.oss.smarttestpicker.StpCollectorSelection;
 
-/** Maven mapping defaults: ASM for schema-v3, JaCoCo for legacy schemas. */
+/** Collector selection for executable Maven mapping; ASM is the default. */
 final class MavenCollectorDefaults {
     private MavenCollectorDefaults() { }
 
-    static StpCollectorSelection resolve(String configured, int schemaVersion) {
-        if (schemaVersion == 3 && (configured == null || configured.isBlank())) {
+    static StpCollectorSelection resolve(String configured) {
+        if (configured == null || configured.isBlank()) {
             return StpCollectorSelection.ASM;
         }
         return StpCollectorSelection.parse(configured);

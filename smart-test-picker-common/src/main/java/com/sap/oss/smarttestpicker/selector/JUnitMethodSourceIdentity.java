@@ -5,7 +5,7 @@ package com.sap.oss.smarttestpicker.selector;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import org.junit.platform.engine.support.descriptor.MethodSource;
 
-/** The single authoritative JUnit MethodSource to schema-v2 identity conversion. */
+/** The shared conversion from a JUnit MethodSource to a target-local test identity. */
 public final class JUnitMethodSourceIdentity {
 	private JUnitMethodSourceIdentity() {}
 

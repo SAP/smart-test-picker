@@ -31,7 +31,7 @@ class GradlePublishedWorkflowFunctionalTest {
     void nestedSourceChangesExecuteExactlyThePublishedSelection(String scenario) throws Exception {
         nestedFixture(scenario);
         base = git("rev-parse", "HEAD");
-        gradle(false, "generateGradleExecutableHeadTestInventory", "-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + base);
+        gradle(false, "generateGradleExecutableHeadTestInventory", "-Dstp.revision=" + base);
         Path inventory = root.resolve("build/executable-head-test-inventory.json");
         var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
         Set<String> all = nestedIdentities(scenario, true);
@@ -65,7 +65,7 @@ class GradlePublishedWorkflowFunctionalTest {
         String current = git("rev-parse", "HEAD");
         boolean failing = Set.of("nested", "mixed", "deep").contains(scenario);
         Files.deleteIfExists(root.resolve("build/executed.txt"));
-        gradle(failing, "test", "-Dstp.executableInventoryDiscovery=true", "--rerun-tasks", "--no-build-cache");
+        gradle(failing, "test", "--rerun-tasks", "--no-build-cache");
         assertEquals(all.stream().sorted().toList(), nestedExecutions());
         Set<String> failures = nestedFailures();
         Set<String> expectedFailures = failing ? Set.of("gradle::test::example.OuterTest$Inner#nested") : Set.of();
@@ -189,7 +189,7 @@ class GradlePublishedWorkflowFunctionalTest {
     @Test void publishedCoverageDrivesConsecutiveHeadsWithStrictCacheReuse() throws Exception {
         fixture();
         base = git("rev-parse", "HEAD");
-        gradle(false, "generateGradleExecutableHeadTestInventory", "-Dstp.executableInventoryDiscovery=true", "-Dstp.revision=" + base);
+        gradle(false, "generateGradleExecutableHeadTestInventory", "-Dstp.revision=" + base);
         Path inventory = root.resolve("build/executable-head-test-inventory.json");
         Files.copy(inventory, evidence.resolve("baseline-inventory.json"));
         var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
@@ -256,16 +256,27 @@ class GradlePublishedWorkflowFunctionalTest {
         git("add", "."); git("commit", "-qm", "broken production A");
         String broken = git("rev-parse", "HEAD");
         clearMarkers();
-        var fullFailure = gradle(true, ":module-a:test", ":module-b:test", "-Dstp.executableInventoryDiscovery=true", "--rerun-tasks");
+        var fullFailure = gradle(true, ":module-a:test", ":module-b:test", "--rerun-tasks");
         assertTrue(fullFailure.getOutput().contains("ServiceTest"), fullFailure.getOutput());
         assertTrue(Files.readString(marker("a")).contains("works"));
         selectedRun(paired, broken, Set.of("a"), false, true, "", true);
+        byte[] previousDecision = Files.readAllBytes(root.resolve("build/selected-tests.json"));
+        byte[] previousReport = Files.readAllBytes(root.resolve("build/explicit-pr-selection-result.json"));
         // A failed inventory binding must invalidate the previous successful executable decision.
         var tampered = gradle(true, "selectTests", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
                 "-Dfixture.map=" + paired, "-Dfixture.badInventory=true", "--no-configuration-cache", "--rerun-tasks");
         assertTrue(tampered.getOutput().contains("revision"), tampered.getOutput());
         assertFalse(Files.exists(root.resolve("build/selected-tests.json")));
         clearMarkers();
+        gradle(true, "smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
+                "-Dfixture.map=" + paired, "--no-configuration-cache");
+        assertFalse(Files.exists(marker("a"))); assertFalse(Files.exists(marker("b")));
+        Files.write(root.resolve("build/selected-tests.json"), previousDecision);
+        Files.write(root.resolve("build/explicit-pr-selection-result.json"), previousReport);
+        var missing = gradle(true, "selectTests", "-Dfixture.map=" + paired, "--no-configuration-cache");
+        assertTrue(missing.getOutput().contains("Revision") || missing.getOutput().contains("revision"), missing.getOutput());
+        assertFalse(Files.exists(root.resolve("build/selected-tests.json")));
+        assertFalse(Files.exists(root.resolve("build/explicit-pr-selection-result.json")));
         gradle(true, "smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + broken,
                 "-Dfixture.map=" + paired, "--no-configuration-cache");
         assertFalse(Files.exists(marker("a"))); assertFalse(Files.exists(marker("b")));
@@ -281,6 +292,8 @@ class GradlePublishedWorkflowFunctionalTest {
         if (force) options.addAll(List.of("--rerun-tasks", "--no-build-cache"));
         var selection = task("selectTests", false, options);
         assertCache(selection, cache, cacheOutcome);
+        assertNotNull(selection.task(":generateGradleExecutableHeadTestInventory"));
+        assertEquals(TaskOutcome.SUCCESS, selection.task(":generateGradleExecutableHeadTestInventory").getOutcome());
         assertDecision(root.resolve("build/selected-tests.json"), expected);
         Path cliOutput = evidence.resolve("cli-selection-" + invocation + ".json");
         cli("select-tests", "--map", map.toString(), "--project-dir", root.toString(),

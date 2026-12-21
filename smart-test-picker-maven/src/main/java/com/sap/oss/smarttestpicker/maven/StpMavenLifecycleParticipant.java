@@ -278,14 +278,18 @@ public final class StpMavenLifecycleParticipant extends AbstractMavenLifecyclePa
 	static StpCollectorSelection selectedCollector(MavenProject project, Properties userProperties)
 	{
 		// Managed selection uses the execution-evidence runtime, not mapping agent attachment.
-		return selectedCollector(project, userProperties, 2);
+		return StpCollectorSelection.parse(configuredCollector(project, userProperties));
 	}
 
-	static StpCollectorSelection selectedCollector(MavenProject project, Properties userProperties, int schemaVersion)
+	static StpCollectorSelection selectedMappingCollector(MavenProject project, Properties userProperties)
 	{
-		return MavenCollectorDefaults.resolve(userProperties.getProperty(StpCollectorSelection.PROPERTY,
+		return MavenCollectorDefaults.resolve(configuredCollector(project, userProperties));
+	}
+
+	private static String configuredCollector(MavenProject project, Properties userProperties) {
+		return userProperties.getProperty(StpCollectorSelection.PROPERTY,
 				project.getProperties().getProperty(StpCollectorSelection.PROPERTY,
-						System.getProperty(StpCollectorSelection.PROPERTY))), schemaVersion);
+						System.getProperty(StpCollectorSelection.PROPERTY)));
 	}
 
 	static Set<Path> runtimeClasspath(StpCollectorSelection collector) throws URISyntaxException

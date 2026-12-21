@@ -30,7 +30,7 @@ public final class ExecutableFragmentAssignmentValidator
 	private static void validate(ExecutableCoverageFragment fragment, ExecutableShardAssignment assignment,
 			Set<ExecutableTestIdentity> intentionallyNonExecutable, boolean requirePositiveNonExecution)
 	{
-		if (fragment.schemaVersion() != CoverageMapContract.SCHEMA_V3) throw new IllegalArgumentException("Fragment schema must be 3");
+		if (fragment.schemaVersion() != CoverageMapContract.SCHEMA_VERSION) throw new IllegalArgumentException("Fragment schema must be 3");
 		if (!fragment.revision().equals(assignment.revision())) throw new IllegalArgumentException("Fragment revision does not match assignment revision");
 		if (!fragment.shardId().equals(assignment.shardId())) throw new IllegalArgumentException("Fragment shard does not match assignment shard");
 		if (!fragment.collectionCompleted()) throw new IllegalArgumentException("Fragment collection is not completed");

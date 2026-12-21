@@ -35,6 +35,8 @@ import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
 /** Validates and partitions a schema-v3 assignment before Maven test execution. */
 @Mojo(name = "prepare-reactor-executable-mapping", aggregator = true, defaultPhase = LifecyclePhase.INITIALIZE)
 public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion") private String schemaVersion = "3";
 	@Component private org.apache.maven.rtinfo.RuntimeInformation runtimeInformation;
 	@Parameter(defaultValue = "${project}", readonly = true, required = true) private MavenProject project;
 	@Parameter(defaultValue = "${session}", readonly = true, required = true) private MavenSession session;
@@ -78,6 +80,14 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 			// A failed dependency prevents the aggregate goal from running its own invalidation.
 			if (aggregateOutput != null) Files.deleteIfExists(aggregateOutput.toPath());
 			if (aggregateEvidenceOutput != null) Files.deleteIfExists(aggregateEvidenceOutput.toPath());
+			requireCoverageSchema(schemaVersion);
+			if (session == null) throw new IllegalArgumentException("Maven session is required for executable mapping preparation");
+			var userProperties = session.getUserProperties();
+			if (reactorProjects != null) for (MavenProject module : reactorProjects) {
+				String effective = module.getProperties().getProperty("smartTestPicker.schemaVersion", schemaVersion);
+				effective = userProperties.getProperty("smartTestPicker.schemaVersion", effective);
+				requireCoverageSchema(effective);
+			}
 			if (assignmentFile == null || !assignmentFile.isFile()) throw new IllegalArgumentException("STP_MAPPING_TESTS_FILE is required and must exist");
 			ExecutableShardAssignment assignment = new ExecutableShardAssignmentCodec().deserialize(Files.readAllBytes(assignmentFile.toPath()));
 			if (!assignment.revision().value().equals(revision)) throw new IllegalArgumentException("Executable assignment revision mismatch");
@@ -102,24 +112,24 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 							completeInventory == null ? null : completeInventory.runnableTests());
 			// Validate the entire assignment before mutating configuration or starting tests.
 			for (var entry : modules.entrySet()) {
-				var selected = StpMavenLifecycleParticipant.selectedCollector(entry.getValue(), session.getUserProperties(), 3);
+				var selected = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties);
 				// A project property or CLI override must not bypass the orchestrator's frozen collector.
 				if (expectedCollector != null && !expectedCollector.isBlank()
 						&& selected != StpCollectorSelection.parse(expectedCollector))
 					throw new IllegalArgumentException("Mapping collector mismatch: manifest=" + expectedCollector
 							+ ", effective=" + selected + ", module=" + entry.getValue().getId());
 				if (!partitioned.get(entry.getKey()).isEmpty()
-						&& StpMavenLifecycleParticipant.selectedCollector(entry.getValue(), session.getUserProperties(), 3)
+						&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties)
 						== StpCollectorSelection.ASM) {
 					AsmMappingForkGuard.validate(entry.getValue(), session, executionType);
 				}
 			}
 			boolean needsAgent = modules.entrySet().stream().anyMatch(entry -> !partitioned.get(entry.getKey()).isEmpty()
-					&& StpMavenLifecycleParticipant.selectedCollector(entry.getValue(), session.getUserProperties(), 3) == StpCollectorSelection.ASM);
+					&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties) == StpCollectorSelection.ASM);
 			boolean asmMapping = modules.values().stream().anyMatch(module ->
-					StpMavenLifecycleParticipant.selectedCollector(module, session.getUserProperties(), 3) == StpCollectorSelection.ASM);
+					StpMavenLifecycleParticipant.selectedMappingCollector(module, userProperties) == StpCollectorSelection.ASM);
 			// Preserve an explicitly blank CLI value so it cannot silently request derivation.
-			String requestedIncludes = session.getUserProperties().getProperty("smartTestPicker.asm.includes",
+			String requestedIncludes = userProperties.getProperty("smartTestPicker.asm.includes",
 					asmIncludes == null ? project.getProperties().getProperty("smartTestPicker.asm.includes") : asmIncludes);
 			// Explicit scope is validated before compilation; derived scope needs compiled classes.
 			if (asmMapping) AsmMappingAttachment.prefixes(asmExcludes, false);
@@ -154,7 +164,7 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 			if (scope != null) getLog().info("ASM mapping scope includes=" + scope.includes() + "; excludes=" + scope.excludes()
 					+ "; productionSources=" + scope.sources());
 			for (var entry : modules.entrySet()) {
-				var collector = StpMavenLifecycleParticipant.selectedCollector(entry.getValue(), session.getUserProperties(), 3);
+				var collector = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties);
 				var backend = MavenCoverageCollectorBackend.selected(collector);
 				configure(entry.getValue(), entry.getKey(), partitioned.get(entry.getKey()), executionType, executionId, collector);
 				if (backend == MavenCoverageCollectorBackend.ASM && !partitioned.get(entry.getKey()).isEmpty()) {
@@ -165,6 +175,10 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 		} catch (Exception failure) {
 			throw new MojoExecutionException("Cannot prepare schema-v3 Maven mapping: " + failure.getMessage(), failure);
 		}
+	}
+
+	private static void requireCoverageSchema(String value) {
+		if (!"3".equals(value)) throw new IllegalArgumentException("Unsupported coverage schema: " + value + "; only 3 is supported");
 	}
 
 	private void compileForSelection() throws Exception {

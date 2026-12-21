@@ -6,7 +6,7 @@ import example.fixture.AgentFixtureMain;
 import example.fixture.AgentJunitStartupFixtureMain;
 import example.fixture.AgentCoverageFragmentFixtureMain;
 import example.instrumented.Calculator;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.junit.StpRuntimeTestExecutionListener;
 import com.sap.oss.smarttestpicker.runtime.RuntimeContextRegistry;
 import com.sap.oss.smarttestpicker.runtime.RuntimeHooks;
@@ -41,6 +41,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AgentShellTest {
+	@Test void defaultsToExecutableSchemaWithoutRequiringDiagnosticTarget() {
+		assertEquals(3, AgentConfiguration.parse(null).schemaVersion());
+		assertNull(AgentConfiguration.parse(null).executionTarget());
+		var bound = AgentConfiguration.parse("fragmentOutput=f;revision=r;shardId=s;executionTarget=maven:.");
+		assertEquals(3, bound.schemaVersion());
+		assertEquals("maven:.", bound.executionTarget().toString());
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {"1", "2", "4", "invalid"})
+	void rejectsUnsupportedCoverageSchemaEvenForDiagnosticOnlyUse(String schema) {
+		var failure = assertThrows(IllegalArgumentException.class,
+				() -> AgentConfiguration.parse("schemaVersion=" + schema));
+		assertTrue(failure.getMessage().contains("schema"), failure.getMessage());
+	}
+
 	@TempDir
 	Path temporaryDirectory;
 
@@ -58,7 +74,7 @@ class AgentShellTest {
 	@Test
 	void fragmentBindingInputsAreExplicitAndAtomic() {
 		AgentConfiguration configuration = AgentConfiguration.parse(
-				"fragmentOutput=fragment.json;revision=abc123;shardId=07");
+				"fragmentOutput=fragment.json;revision=abc123;shardId=07;executionTarget=maven:.");
 		assertEquals(Path.of("fragment.json"), configuration.fragmentOutput());
 		assertEquals("abc123", configuration.revision());
 		assertEquals("07", configuration.shardId());
@@ -67,7 +83,7 @@ class AgentShellTest {
 	}
 
 	@Test
-	void schemaV3TargetIsParsedBeforeCollectionAndV2CompatibilityRemainsExplicit() {
+	void executableTargetIsParsedBeforeCollection() {
 		AgentConfiguration v3 = AgentConfiguration.parse("fragmentOutput=fragment.json;revision=r;shardId=s;"
 				+ "schemaVersion=3;executionTarget=maven:module-a");
 		assertEquals(3, v3.schemaVersion());
@@ -77,7 +93,7 @@ class AgentShellTest {
 		for (String malformed : List.of("maven:/absolute", "maven:../module", "gradle:spring:test", "unknown:module"))
 			assertThrows(IllegalArgumentException.class, () -> AgentConfiguration.parse(
 					"fragmentOutput=f;revision=r;shardId=s;schemaVersion=3;executionTarget=" + malformed));
-		assertEquals(2, AgentConfiguration.parse("fragmentOutput=f;revision=r;shardId=s").schemaVersion());
+		assertThrows(IllegalArgumentException.class, () -> AgentConfiguration.parse("fragmentOutput=f;revision=r;shardId=s"));
 	}
 
 	@Test
@@ -249,13 +265,13 @@ class AgentShellTest {
 	}
 
 	@Test
-	void isolatedJvmAgentAndRealJunitProduceSchemaV2FragmentWithoutJacocoConversion() throws Exception {
+	void isolatedJvmAgentAndRealJunitProduceExecutableFragmentWithoutJacocoConversion() throws Exception {
 		Path shell = temporaryDirectory.resolve("agent-shell.json");
 		Path fragment = temporaryDirectory.resolve("coverage-fragment.json");
 		Path production = isolatedProductionJar();
 		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 		String args = "output=" + shell + ";fragmentOutput=" + fragment
-				+ ";revision=task24-revision;shardId=fixture-1;includes=example.instrumented.;runId=task24-e2e;debug=false";
+				+ ";schemaVersion=3;executionTarget=maven:.;revision=task24-revision;shardId=fixture-1;includes=example.instrumented.;runId=task24-e2e;debug=false";
 		Process process = new ProcessBuilder(java, "-javaagent:" + agentJar() + "=" + args, "-cp",
 				junitFixtureClasspath(), AgentCoverageFragmentFixtureMain.class.getName(), production.toString())
 				.redirectErrorStream(true).start();
@@ -263,7 +279,7 @@ class AgentShellTest {
 		assertEquals(0, process.waitFor(), output);
 		assertTrue(output.contains("coverage-fragment-fixture-ok"), output);
 		assertTrue(Files.isRegularFile(fragment), output + "\n" + (Files.exists(shell) ? Files.readString(shell) : "shell missing"));
-		var decoded = new CoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+		var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
 		assertEquals("task24-revision", decoded.revision().value());
 		assertEquals("fixture-1", decoded.shardId().value());
 		assertTrue(decoded.collectionCompleted());

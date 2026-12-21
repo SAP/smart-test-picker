@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AgentIntegrityTest {
     @ParameterizedTest
-    @ValueSource(ints = {2, 3})
+    @ValueSource(ints = {3})
     void spockPlaceholderNamesSurviveFragmentPublication(int schemaVersion, @TempDir Path dir) throws Exception {
         String className = "example.platform.integrationservices.client.HttpStatusBehaviorUnitTest";
         String methodName = "hasAlerts is #expected for parseOf(#item, #text)";
@@ -42,7 +42,7 @@ class AgentIntegrityTest {
             assertTrue(Files.isRegularFile(dir.resolve("fragment.json")), Files.readString(dir.resolve("diagnostic.json")));
             var bytes = Files.readAllBytes(dir.resolve("fragment.json"));
             var covered = new com.sap.oss.smarttestpicker.coverage.model.MethodIdentity("example.Service", "work", "()V");
-            if (schemaVersion == 3) {
+            {
                 var fragment = new ExecutableCoverageFragmentCodec().deserialize(bytes);
                 var target = com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("ant:sample");
                 assertTrue(fragment.collectionCompleted());
@@ -53,15 +53,6 @@ class AgentIntegrityTest {
                         new ExecutableTestIdentity(target, failed), com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.FAILED)),
                         fragment.unmapped());
                 assertArrayEquals(bytes, new ExecutableCoverageFragmentCodec().serialize(fragment));
-            } else {
-                var codec = new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec();
-                var fragment = codec.deserialize(bytes);
-                assertTrue(fragment.collectionCompleted());
-                assertEquals(Set.of(logical, sibling), fragment.tests().keySet());
-                assertEquals(Set.of(covered), fragment.tests().get(logical).coveredMethods());
-                assertEquals(List.of(new com.sap.oss.smarttestpicker.coverage.model.UnmappedTest(
-                        failed, com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.FAILED)), fragment.unmapped());
-                assertArrayEquals(bytes, codec.serialize(fragment));
             }
         } finally { runtime.abortInitialization(); }
     }

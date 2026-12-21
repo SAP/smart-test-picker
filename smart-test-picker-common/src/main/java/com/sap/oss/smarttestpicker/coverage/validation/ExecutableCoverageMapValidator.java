@@ -53,8 +53,8 @@ public final class ExecutableCoverageMapValidator
 			Iterable<com.sap.oss.smarttestpicker.coverage.model.SetupScope> scopes)
 	{
 		ArrayList<ValidationError> errors = new ArrayList<>();
-		if (version != CoverageMapContract.SCHEMA_V3) errors.add(error(ValidationCategory.INCOMPATIBLE_SCHEMA,
-				version > CoverageMapContract.SCHEMA_V3 ? ValidationCode.HIGHER_SCHEMA_VERSION : ValidationCode.SCHEMA_VERSION_MISMATCH,
+		if (version != CoverageMapContract.SCHEMA_VERSION) errors.add(error(ValidationCategory.INCOMPATIBLE_SCHEMA,
+				version > CoverageMapContract.SCHEMA_VERSION ? ValidationCode.HIGHER_SCHEMA_VERSION : ValidationCode.SCHEMA_VERSION_MISMATCH,
 				"Unsupported executable artifact schema version: " + version));
 		if (revision == null) errors.add(error(ValidationCategory.INVALID_STRUCTURE, ValidationCode.MISSING_REVISION, "revision is required"));
 		if (mapped.stream().anyMatch(java.util.Objects::isNull)) errors.add(error(ValidationCategory.INVALID_STRUCTURE,

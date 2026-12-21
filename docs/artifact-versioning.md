@@ -20,7 +20,7 @@ current Maven repository session and project repositories and obtains a file,
 not a plugin-realm dependency. Missing metadata or a missing artifact fails
 preparation before tests. See the [Maven attachment contract](../smart-test-picker-maven/README.md#prepared-asm-attachment).
 
-Artifact releases are independent of coverage-map schema v2/v3, execution-plan
+Artifact releases are independent of coverage-map schema 3, execution-plan
 v1, inventory formats, adapter contract v1, and other wire formats. Third-party,
 Java, Gradle, and Maven versions also remain independently maintained.
 

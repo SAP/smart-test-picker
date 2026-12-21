@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import com.google.gson.JsonParser;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -110,21 +109,9 @@ class MavenCollectorDefaultsIntegrationTest {
         assertArrayEquals(fragment, Files.readAllBytes(stp.resolve("coverage-fragment-v3.json")));
     }
 
-    @Test void legacyMappingWithoutSelectionStillUsesJacoco() throws Exception {
-        Path root = copyFixture("schema-v2", temporary.resolve("legacy")).toRealPath();
-        assertEquals(0, maven(root, "validate").exitCode());
-        var result = run(root, "unset", List.of("verify"));
-        assertEquals(0, result.exitCode(), result.output());
-        var fragment = new CoverageFragmentCodec().deserialize(Files.readAllBytes(root.resolve("target/coverage-fragment-v2.json")));
-        assertTrue(fragment.collectionCompleted());
-        assertFalse(fragment.tests().isEmpty());
-        assertTrue(Files.isDirectory(root.resolve("target/jacoco-xml")));
-        assertFalse(result.output().contains("ASM mapping does not require JaCoCo XML reports"));
-    }
-
     private Path fixture() throws Exception {
         Path root = copyFixture("schema-v3-reactor", temporary.resolve("reactor")).toRealPath();
-        var prepared = maven(root, "install", "-DskipTests", "-Djacoco.skip=true");
+        var prepared = maven(root, "package", "install:install", "-DskipTests", "-Djacoco.skip=true");
         assertEquals(0, prepared.exitCode(), prepared.output());
         Files.writeString(root.resolve("assignment.json"), """
                 {"version":1,"revision":"reactor-revision","shardId":"reactor-shard",

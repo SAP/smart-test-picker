@@ -20,7 +20,7 @@ class FreeTextTestIdentityTest {
         "Should fail to create/update/delete non-dynamic item kind for Batch mode: (#batchOperation) and batch.allowed.violation: '#violationValue'-> TC-02 CASE-34567",
         "reads a.b; [value]/#path"
     })
-    void freeTextSurvivesLogicalExecutableFragmentAndAssignmentCodecs(String name) {
+    void freeTextSurvivesIdentityFragmentAndAssignmentCodecs(String name) {
         var logical = new TestIdentity("example.Spec", name);
         var executable = new ExecutableTestIdentity(ExecutionTarget.parse("ant:sample"), logical);
         assertEquals(logical, TestIdentity.parse(logical.toString()));
@@ -28,9 +28,6 @@ class FreeTextTestIdentityTest {
         var revision = new CoverageMapRevision("revision");
         var shard = new ShardId("shard");
         var coverage = new TestCoverage(Set.of(), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_EMPTY);
-        var logicalFragment = new CoverageFragment(2, revision, shard, Map.of(logical, coverage), List.of(), List.of(), true);
-        var logicalCodec = new CoverageFragmentCodec();
-        assertEquals(logicalFragment, logicalCodec.deserialize(logicalCodec.serialize(logicalFragment)));
         var fragment = new ExecutableCoverageFragment(3, revision, shard, Map.of(executable, coverage), List.of(), List.of(), true);
         var fragmentCodec = new ExecutableCoverageFragmentCodec();
         assertEquals(fragment, fragmentCodec.deserialize(fragmentCodec.serialize(fragment)));

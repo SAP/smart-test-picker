@@ -102,7 +102,7 @@ class AsmMappingParityIntegrationTest {
 	private static Path fixture(Path temp) throws Exception {
 		// Maven canonicalizes the macOS /var -> /private/var temporary-directory alias.
 		Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor")).toRealPath();
-		Result installed = maven(fixture, "install", "-DskipTests", "-Djacoco.skip=true");
+		Result installed = maven(fixture, "package", "install:install", "-DskipTests", "-Djacoco.skip=true");
 		assertEquals(0, installed.exitCode(), installed.output());
 		Files.writeString(fixture.resolve("assignment.json"), """
 			{"version":1,"revision":"reactor-revision","shardId":"reactor-shard",

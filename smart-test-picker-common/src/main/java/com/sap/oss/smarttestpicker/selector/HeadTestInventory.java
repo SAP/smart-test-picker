@@ -21,7 +21,7 @@ public record HeadTestInventory(String revision, Set<TestIdentity> runnableTests
 		runnableTests = Set.copyOf(new TreeSet<>(runnableTests));
 	}
 
-	/** Compatibility for local/worktree callers whose inventory predates revision provenance. */
+	/** Target-local discovery result; the adapter binds revision and target before aggregation. */
 	public HeadTestInventory(Set<TestIdentity> runnableTests) { this(null, runnableTests); }
 
 	/** Preserves duplicate detection at inventory-provider boundaries. */

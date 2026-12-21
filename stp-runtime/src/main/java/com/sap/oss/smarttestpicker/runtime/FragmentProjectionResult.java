@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.sap.oss.smarttestpicker.runtime;
 
-import com.sap.oss.smarttestpicker.coverage.model.CoverageFragment;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment;
 
 import java.util.List;
 import java.util.Optional;
 
-public record FragmentProjectionResult(CoverageFragment fragment, List<String> diagnostics,
+public record FragmentProjectionResult(ExecutableCoverageFragment fragment, List<String> diagnostics,
 		List<CollectorError> collectorErrors) {
 	public FragmentProjectionResult {
 		diagnostics = List.copyOf(diagnostics);
 		collectorErrors = List.copyOf(collectorErrors);
 	}
 
-	public Optional<CoverageFragment> successfulFragment() {
+	public Optional<ExecutableCoverageFragment> successfulFragment() {
 		return Optional.ofNullable(fragment);
 	}
 

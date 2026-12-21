@@ -7,12 +7,8 @@ import java.util.Optional;
 
 /** Keeps integration eligibility separate from the existing selector-output contract. */
 public record ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, SelectionOutput selectionOutput,
-		SelectionContext selectionContext, String reason, ExecutableSelectionContext executableSelectionContext)
+		String reason, ExecutableSelectionContext executableSelectionContext)
 {
-	public ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, SelectionOutput output,
-			SelectionContext context, String reason) {
-		this(status, output, context, reason, null);
-	}
 	public ExplicitPrSelectionResult
 	{
 		Objects.requireNonNull(status, "status");
@@ -21,22 +17,15 @@ public record ExplicitPrSelectionResult(ExplicitPrSelectionStatus status, Select
 		if (status != ExplicitPrSelectionStatus.SELECTION_RESULT) Objects.requireNonNull(reason, "reason");
 	}
 
-	public static ExplicitPrSelectionResult selection(SelectionOutput output, SelectionContext context)
-	{
-		return new ExplicitPrSelectionResult(ExplicitPrSelectionStatus.SELECTION_RESULT,
-				Objects.requireNonNull(output), context, null);
-	}
-
 	public static ExplicitPrSelectionResult failure(ExplicitPrSelectionStatus status, String reason)
 	{
-		return new ExplicitPrSelectionResult(status, null, null, reason);
+		return new ExplicitPrSelectionResult(status, null, reason, null);
 	}
 
 	public Optional<SelectionOutput> output() { return Optional.ofNullable(selectionOutput); }
-	public Optional<SelectionContext> context() { return Optional.ofNullable(selectionContext); }
 	public Optional<ExecutableSelectionContext> executableContext() { return Optional.ofNullable(executableSelectionContext); }
 
 	public static ExplicitPrSelectionResult executableSelection(SelectionOutput output, ExecutableSelectionContext context) {
-		return new ExplicitPrSelectionResult(ExplicitPrSelectionStatus.SELECTION_RESULT, output, null, null, context);
+		return new ExplicitPrSelectionResult(ExplicitPrSelectionStatus.SELECTION_RESULT, output, null, context);
 	}
 }

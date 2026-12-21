@@ -30,7 +30,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
-import com.sap.oss.smarttestpicker.coverage.model.CoverageFragment;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapRevision;
 import com.sap.oss.smarttestpicker.coverage.model.ShardId;
 import com.sap.oss.smarttestpicker.coverage.model.SetupScope;
@@ -40,22 +40,21 @@ import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.model.UnmappedTest;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget;
 import com.sap.oss.smarttestpicker.coverage.model.BuildTool;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
 import com.sap.oss.smarttestpicker.coverage.ExecutableCoverageFragmentQualifier;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableShardAssignmentCodec;
-import com.sap.oss.smarttestpicker.coverage.validation.CoverageMapValidator;
+import com.sap.oss.smarttestpicker.coverage.validation.ExecutableCoverageMapValidator;
 import com.sap.oss.smarttestpicker.mapper.CoverageMapperJaxb;
 
 /** Generates JaCoCo fragments or validates and finalizes schema-v3 ASM fragments with assignment absorption. */
 @Mojo(name = "generate-coverage-fragment", defaultPhase = LifecyclePhase.VERIFY)
 public class GenerateCoverageFragmentMojo extends AbstractMojo
 {
-	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM} for schema 3, {@code JACOCO} for legacy schemas. */
+	/** Choose ASM or JACOCO for explicitly activated collection. Default: {@code ASM}. */
 	@Parameter(property = "smartTestPicker.coverageCollector")
 	private String coverageCollector;
 	/** Directory containing per-test JaCoCo session execution data. Default: {@code ${project.build.directory}/jacoco}. */
@@ -86,21 +85,21 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 	@Parameter(property = "smartTestPicker.shardId", required = true)
 	private String shardId;
 
-	/** Select the logical schema 2 or executable schema 3 path supported by this goal. Default: {@code 2}. */
-	@Parameter(defaultValue = "2", property = "smartTestPicker.schemaVersion", required = true)
+	/** Coverage schema version; only executable schema 3 is supported. Default: {@code 3}. */
+	@Parameter(defaultValue = "3", property = "smartTestPicker.schemaVersion", required = true)
 	private int schemaVersion = CoverageMapContract.SCHEMA_VERSION;
 
 	/** Canonical build execution target that owns the fragment's test identities. Default: {@code unset}. */
 	@Parameter(property = "smartTestPicker.executionTarget")
 	private String executionTarget;
 
-	/** Accepted coverage fragment output path; not a published coverage map. Default: {@code ${project.build.directory}/coverage-fragment-v2.json}. */
-	@Parameter(defaultValue = "${project.build.directory}/coverage-fragment-v2.json",
+	/** Accepted coverage fragment output path; not a published coverage map. Default: {@code ${project.build.directory}/coverage-fragment-v3.json}. */
+	@Parameter(defaultValue = "${project.build.directory}/coverage-fragment-v3.json",
 			property = "smartTestPicker.fragmentOutput", required = true)
 	private File fragmentOutput;
 
-	/** Execution-evidence output path, separate from the coverage fragment. Default: {@code ${project.build.directory}/execution-evidence-v1.json}. */
-	@Parameter(defaultValue = "${project.build.directory}/execution-evidence-v1.json",
+	/** Execution-evidence output path, separate from the coverage fragment. Default: {@code ${project.build.directory}/execution-evidence-v2.json}. */
+	@Parameter(defaultValue = "${project.build.directory}/execution-evidence-v2.json",
 			property = "smartTestPicker.evidenceOutput", required = true)
 	private File evidenceOutput;
 
@@ -115,10 +114,6 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 	@Parameter(property = "smartTestPicker.moduleDiagnosticOutput")
 	private File moduleDiagnosticOutput;
 
-	/** Legacy test-target label or execution target supplied by orchestration. Default: {@code test}. */
-	@Parameter(defaultValue = "test", property = "smartTestPicker.testTarget")
-	private String testTarget;
-
 	@Override
 	public void execute() throws MojoExecutionException
 	{
@@ -126,35 +121,25 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		if (shardId == null || shardId.isBlank()) throw new MojoExecutionException("smartTestPicker.shardId must not be blank");
 		ExecutionTarget target = validateRuntimeContext();
 		selectOutputs();
-		if (MavenCoverageCollectorBackend.selected(MavenCollectorDefaults.resolve(coverageCollector, schemaVersion))
+		if (MavenCoverageCollectorBackend.selected(MavenCollectorDefaults.resolve(coverageCollector))
 				== MavenCoverageCollectorBackend.ASM) {
 			finalizeAsm(target);
 			return;
 		}
-		if (evidenceOutput == null) evidenceOutput = new File(fragmentOutput.getAbsoluteFile().getParentFile(), "execution-evidence-v1.json");
-		if (testTarget == null || testTarget.isBlank()) testTarget = "test";
+		if (evidenceOutput == null) evidenceOutput = new File(fragmentOutput.getAbsoluteFile().getParentFile(), "execution-evidence-v2.json");
 		try { Files.deleteIfExists(fragmentOutput.toPath()); }
 		catch (IOException failure) { throw new MojoExecutionException("Failed to invalidate previous coverage fragment", failure); }
 		try { Files.deleteIfExists(evidenceOutput.toPath()); }
 		catch (IOException failure) { throw new MojoExecutionException("Failed to invalidate previous execution evidence", failure); }
-		if (schemaVersion == CoverageMapContract.SCHEMA_V3) reconcileSkippedReports(target);
+		reconcileSkippedReports(target);
 
-		CoverageFragment fragment = collect(target);
-		var validation = CoverageMapValidator.validate(fragment);
+		ExecutableCoverageFragment fragment = collect(target);
+		var validation = ExecutableCoverageMapValidator.validate(fragment);
 		if (!validation.isValid()) throw new MojoExecutionException("Invalid coverage fragment: " + validation.errors().get(0));
-		byte[] bytes;
-		if (schemaVersion == CoverageMapContract.SCHEMA_VERSION) {
-			CoverageFragmentCodec codec = new CoverageFragmentCodec();
-			bytes = codec.serialize(fragment);
-			codec.deserialize(bytes);
-		} else {
-			var qualifier = new ExecutableCoverageFragmentQualifier();
-			var executable = qualifier.qualify(fragment, target);
-			qualifier.requireTarget(executable, target);
-			ExecutableCoverageFragmentCodec codec = new ExecutableCoverageFragmentCodec();
-			bytes = codec.serialize(executable);
-			codec.deserialize(bytes);
-		}
+		new ExecutableCoverageFragmentQualifier().requireTarget(fragment, target);
+		ExecutableCoverageFragmentCodec codec = new ExecutableCoverageFragmentCodec();
+		byte[] bytes = codec.serialize(fragment);
+		codec.deserialize(bytes);
 		writeAtomically(bytes);
 		writeExecutionEvidence(target);
 		getLog().info("[SmartTestPicker] Generated schema-v" + schemaVersion + " coverage fragment: " + fragmentOutput
@@ -164,7 +149,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 
 	private void finalizeAsm(ExecutionTarget target) throws MojoExecutionException {
 		try {
-			if (schemaVersion != CoverageMapContract.SCHEMA_V3 || moduleFragmentOutput == null || moduleEvidenceOutput == null)
+			if (schemaVersion != CoverageMapContract.SCHEMA_VERSION || moduleFragmentOutput == null || moduleEvidenceOutput == null)
 				throw new IllegalArgumentException("ASM finalization requires prepared schema-v3 module outputs");
 			if (fragmentOutput.toPath().toAbsolutePath().normalize().equals(evidenceOutput.toPath().toAbsolutePath().normalize()))
 				throw new IllegalArgumentException("ASM fragment and evidence outputs must be distinct");
@@ -297,13 +282,8 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 	}
 
 	private ExecutionTarget validateRuntimeContext() throws MojoExecutionException {
-		if (schemaVersion != CoverageMapContract.SCHEMA_VERSION && schemaVersion != CoverageMapContract.SCHEMA_V3)
+		if (schemaVersion != CoverageMapContract.SCHEMA_VERSION)
 			throw new MojoExecutionException("Unsupported runtime schema version: " + schemaVersion);
-		if (schemaVersion == CoverageMapContract.SCHEMA_VERSION) {
-			if (executionTarget != null)
-				throw new MojoExecutionException("Schema-v2 mapping does not accept an execution target");
-			return null;
-		}
 		if (executionTarget == null || executionTarget.isBlank())
 			throw new MojoExecutionException("Schema-v3 mapping requires an execution target");
 		try {
@@ -340,18 +320,11 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			if (identities != null) for (File file : identities) executed.add(readTestIdentity(file));
 			if (skipped != null) for (File file : skipped) nonExecuted.add(readTestIdentity(file));
 			nonExecuted.removeAll(executed);
-			JsonObject root = new JsonObject(); root.addProperty("version", schemaVersion == 3 ? 2 : 1); root.addProperty("revision", revision);
+			JsonObject root = new JsonObject(); root.addProperty("version", 2); root.addProperty("revision", revision);
 			root.addProperty("shardId", shardId);
-			if (schemaVersion == 2) {
-				root.addProperty("testTarget", testTarget);
-				root.addProperty("buildTool", "maven");
-			} else {
-				root.addProperty("executionTarget", target.toString());
-			}
-			JsonArray x = new JsonArray(); executed.forEach(id -> x.add(schemaVersion == 3
-					? new ExecutableTestIdentity(target, id).toString() : id.toString())); root.add("EXECUTED", x);
-			JsonArray n = new JsonArray(); nonExecuted.forEach(id -> n.add(schemaVersion == 3
-					? new ExecutableTestIdentity(target, id).toString() : id.toString())); root.add("NON_EXECUTED", n);
+			root.addProperty("executionTarget", target.toString());
+			JsonArray x = new JsonArray(); executed.forEach(id -> x.add(new ExecutableTestIdentity(target, id).toString())); root.add("EXECUTED", x);
+			JsonArray n = new JsonArray(); nonExecuted.forEach(id -> n.add(new ExecutableTestIdentity(target, id).toString())); root.add("NON_EXECUTED", n);
 			File parent = evidenceOutput.getAbsoluteFile().getParentFile(); if (parent != null) Files.createDirectories(parent.toPath());
 			Files.writeString(evidenceOutput.toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n");
 		}
@@ -364,11 +337,11 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		return new TestIdentity(required(values,"className"),required(values,"methodName"),values.getOrDefault("methodParameterTypes",""));
 	}
 
-	private CoverageFragment collect(ExecutionTarget target) throws MojoExecutionException
+	private ExecutableCoverageFragment collect(ExecutionTarget target) throws MojoExecutionException
 	{
-		Map<TestIdentity, TestCoverage> tests = new HashMap<>();
-		Map<TestIdentity, UnmappedTest> unmapped = new HashMap<>();
-		Set<TestIdentity> seen = new HashSet<>();
+		Map<ExecutableTestIdentity, TestCoverage> tests = new HashMap<>();
+		Map<ExecutableTestIdentity, ExecutableUnmappedTest> unmapped = new HashMap<>();
+		Set<ExecutableTestIdentity> seen = new HashSet<>();
 		Set<TestIdentity> observed = new HashSet<>();
 		boolean completed = execDir.isDirectory() && reportsDir.isDirectory();
 		File[] identities = execDir.listFiles((dir, name) -> name.startsWith("session_") && name.endsWith(".identity"));
@@ -384,14 +357,14 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		{
 			String base = stripSuffix(identityFile.getName(), ".identity");
 			identityBases.add(base);
-			TestIdentity identity;
+			ExecutableTestIdentity identity;
 			TestOutcome outcome;
 			try
 			{
 				Map<String, String> values = readIdentity(identityFile);
-				identity = new TestIdentity(required(values, "className"), required(values, "methodName"),
-						values.getOrDefault("methodParameterTypes", ""));
-				observed.add(identity);
+				identity = new ExecutableTestIdentity(target, new TestIdentity(required(values, "className"), required(values, "methodName"),
+						values.getOrDefault("methodParameterTypes", "")));
+				observed.add(identity.test());
 				outcome = TestOutcome.valueOf(required(values, "outcome"));
 			}
 			catch (Exception malformed)
@@ -405,7 +378,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			{
 				seen.add(identity);
 				tests.remove(identity);
-				unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.FAILED));
+				unmapped.put(identity, new ExecutableUnmappedTest(identity, UnmappedReason.FAILED));
 				continue;
 			}
 
@@ -415,7 +388,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 					continue;
 				completed = false;
 				tests.remove(identity);
-				unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
+				unmapped.put(identity, new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				continue;
 			}
 
@@ -424,7 +397,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			if (!exec.isFile() || !status.isFile())
 			{
 				completed = false;
-				unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
+				unmapped.put(identity, new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				continue;
 			}
 
@@ -437,7 +410,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 				}
 				else if ("COVERED".equals(reportStatus))
 				{
-					var coverage = mapper.readSchemaV2Coverage(new File(reportsDir, base + ".xml"));
+					var coverage = mapper.readJacocoCoverage(new File(reportsDir, base + ".xml"));
 					CollectionStatus collectionStatus = coverage.coveredClasses().isEmpty()
 							? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE;
 					tests.put(identity, new TestCoverage(coverage.coveredClasses(), coverage.coveredMethods(), outcome, collectionStatus));
@@ -445,13 +418,13 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 				else
 				{
 					completed = false;
-					unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
+					unmapped.put(identity, new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				}
 			}
 			catch (Exception unsafe)
 			{
 				completed = false;
-				unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
+				unmapped.put(identity, new ExecutableUnmappedTest(identity, UnmappedReason.COLLECTION_FAILED));
 				getLog().warn("[SmartTestPicker] Unsafe coverage artifact for " + identity + ": " + unsafe.getMessage());
 			}
 		}
@@ -459,7 +432,7 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 		for (File exec : execFiles)
 			if (!identityBases.contains(stripSuffix(exec.getName(), ".exec"))) completed = false;
 		File[] nonExecuted = execDir.listFiles((dir, name) -> name.startsWith("session_") && name.endsWith(".non-executed"));
-		if (schemaVersion == CoverageMapContract.SCHEMA_V3 && nonExecuted != null)
+		if (nonExecuted != null)
 			addSkippedAssignedIdentities(target, nonExecuted, observed, unmapped);
 		if (identities.length == 0 && execFiles.length == 0 && (nonExecuted == null || nonExecuted.length == 0)) completed = false;
 		File[] setup = execDir.listFiles((dir, name) -> name.startsWith("session_setup_") && name.endsWith(".setup"));
@@ -473,11 +446,11 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 				if (!status.isFile()) throw new IllegalArgumentException("missing setup report status");
 				String state = Files.readString(status.toPath(), StandardCharsets.UTF_8).trim();
 				Set<String> classes = Set.of();
-				if ("COVERED".equals(state)) classes = mapper.readSchemaV2Coverage(
+				if ("COVERED".equals(state)) classes = mapper.readJacocoCoverage(
 						new File(reportsDir, base + ".xml")).coveredClasses();
 				else if (!"EMPTY".equals(state)) throw new IllegalArgumentException("unsafe setup report status " + state);
 				if (!classes.isEmpty()) setupScopes.add(new SetupScope("junit-container:" + container,
-						SetupScopeType.FRAMEWORK_SETUP, classes, Set.of(new TestContainer(container))));
+						SetupScopeType.FRAMEWORK_SETUP, classes, Set.of(new TestContainer(container)), target));
 			}
 			catch (Exception unsafe)
 			{
@@ -486,12 +459,12 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			}
 		}
 
-		return new CoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision),
+		return new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision),
 				new ShardId(shardId), tests, new ArrayList<>(unmapped.values()), setupScopes, completed);
 	}
 
 	private void addSkippedAssignedIdentities(ExecutionTarget target, File[] nonExecuted,
-			Set<TestIdentity> observed, Map<TestIdentity, UnmappedTest> unmapped) throws MojoExecutionException
+			Set<TestIdentity> observed, Map<ExecutableTestIdentity, ExecutableUnmappedTest> unmapped) throws MojoExecutionException
 	{
 		if (assignmentFile == null || !assignmentFile.isFile()) return;
 		try
@@ -504,8 +477,10 @@ public class GenerateCoverageFragmentMojo extends AbstractMojo
 			{
 				TestIdentity identity = readTestIdentity(file);
 				// Any execution observation wins, just as it does in EXECUTED/NON_EXECUTED evidence.
-				if (assigned.contains(identity) && !observed.contains(identity))
-					unmapped.put(identity, new UnmappedTest(identity, UnmappedReason.SKIPPED));
+				if (assigned.contains(identity) && !observed.contains(identity)) {
+					ExecutableTestIdentity executable = new ExecutableTestIdentity(target, identity);
+					unmapped.put(executable, new ExecutableUnmappedTest(executable, UnmappedReason.SKIPPED));
+				}
 			}
 		}
 		catch (Exception failure)

@@ -352,12 +352,12 @@ class MethodEntryTransformationTest {
 		assertTrue(testSection(json, "lateA").contains("LATE_EVENT"));
 		assertFalse(testSection(json, "lateB").contains("ForkJoinApplication#late"));
 		assertFalse(json.contains("ASYNC_SETUP_UNSUPPORTED"), json);
-		var decoded = new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec()
+		var decoded = new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec()
 				.deserialize(Files.readAllBytes(fragment));
 		assertTrue(decoded.collectionCompleted(), Files.readString(fragment));
 		for (String boundary : List.of("fork", "direct", "execute", "submit", "invoke", "recursive", "custom")) {
-			var coverage = decoded.tests().get(new com.sap.oss.smarttestpicker.coverage.model.TestIdentity(
-					"fixture.ForkJoinTests", boundary));
+			var coverage = decoded.tests().get(new com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("maven:."),
+					new com.sap.oss.smarttestpicker.coverage.model.TestIdentity("fixture.ForkJoinTests", boundary)));
 			assertEquals(java.util.Set.of(new com.sap.oss.smarttestpicker.coverage.model.MethodIdentity(
 					"example.instrumented.ForkJoinApplication", boundary, boundary.equals("invoke") ? "(I)I" : "(I)V")),
 					coverage.coveredMethods(), boundary);
@@ -378,7 +378,7 @@ class MethodEntryTransformationTest {
 		assertTrue(json.contains("repeated submission"), json);
 		assertTrue(json.contains("execution boundary not instrumented"), json);
 		assertTrue(json.contains("closed JUnit container"), json);
-		assertFalse(new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec()
+		assertFalse(new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec()
 				.deserialize(Files.readAllBytes(fragment)).collectionCompleted());
 	}
 
@@ -414,7 +414,7 @@ class MethodEntryTransformationTest {
 		assertTestHasMethod(json, "fj-direct-fork", "forkJoinDirectFork");
 		assertTrue(global.contains("AsyncApplication#scheduledNoContext()V"));
 		assertTrue(json.contains("ForkJoinTask: execution boundary not instrumented"));
-		assertFalse(new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec()
+		assertFalse(new com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec()
 				.deserialize(Files.readAllBytes(fragment)).collectionCompleted());
 	}
 
@@ -539,7 +539,7 @@ class MethodEntryTransformationTest {
 			}
 		}
 		String args = "output=" + output + ";includes=example.instrumented.;runId=fixture-run;debug=false;instrumentation=on"
-				+ (fragment == null ? "" : ";fragmentOutput=" + fragment + ";revision=fixture-revision;shardId=fixture-shard");
+				+ (fragment == null ? "" : ";fragmentOutput=" + fragment + ";schemaVersion=3;executionTarget=maven:.;revision=fixture-revision;shardId=fixture-shard");
 		Process process = new ProcessBuilder(java, "-Xverify:all", "-javaagent:" + agentJar() + "=" + args,
 				"-cp", fixtureClasses.toString(), mainClass.getName()).redirectErrorStream(true).start();
 		String processOutput = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

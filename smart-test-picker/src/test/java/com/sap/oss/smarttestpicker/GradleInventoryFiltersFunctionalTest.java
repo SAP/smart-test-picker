@@ -135,7 +135,7 @@ class GradleInventoryFiltersFunctionalTest {
     void excludedAssignmentFailsBeforeTests(String name, String selection, String identity) throws Exception {
         Path root = fixture(selection, false, false);
         assignment(root, Set.of("gradle::test::" + identity));
-        BuildResult result = run(root, "8.14", true, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        BuildResult result = run(root, "8.14", true, List.of(MAPPING));
         assertTrue(result.getOutput().contains(":test"), result.getOutput());
         assertTrue(result.getOutput().contains(identity), result.getOutput());
         assertFalse(Files.exists(root.resolve("test-body-ran")), "No assigned or sibling test may start");
@@ -145,7 +145,7 @@ class GradleInventoryFiltersFunctionalTest {
     @Test void assignmentOnlyNarrowsOriginalSelection() throws Exception {
         Path root = fixture("filter { includeTestsMatching 'FastTest' }; useJUnitPlatform { includeTags 'fast' }", false, false);
         assignment(root, Set.of("gradle::test::example.FastTest#alpha"));
-        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, "8.14", false, List.of(MAPPING));
         assertEquals(Set.of("gradle::test::example.FastTest#alpha"), aggregate(root));
         assertEquals(Set.of("gradle::test::example.FastTest#alpha"), reported(root, "test"));
     }
@@ -154,7 +154,7 @@ class GradleInventoryFiltersFunctionalTest {
     void partialOverloadAssignmentFailsBeforeTests(String version) throws Exception {
         Path root = fixture("", false, false);
         assignment(root, Set.of("gradle::test::example.ShapesTest#overloaded(int)"));
-        BuildResult result = run(root, version, true, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        BuildResult result = run(root, version, true, List.of(MAPPING));
         for (String expected : List.of(":test", "overload", "example.ShapesTest#overloaded(int)",
                 "example.ShapesTest#overloaded(java.lang.String)"))
             assertTrue(result.getOutput().contains(expected), result.getOutput());
@@ -169,7 +169,7 @@ class GradleInventoryFiltersFunctionalTest {
         Set<String> assigned = Set.of("gradle::test::example.ShapesTest#overloaded(int)",
                 "gradle::test::example.ShapesTest#overloaded(java.lang.String)");
         assignment(root, assigned);
-        run(root, version, false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, version, false, List.of(MAPPING));
         assertEquals(assigned, aggregate(root));
         var fragment = new ExecutableCoverageFragmentCodec().deserialize(
                 Files.readAllBytes(root.resolve("build/stp/executable-fragment.json")));
@@ -181,12 +181,12 @@ class GradleInventoryFiltersFunctionalTest {
     @Test void preflightScopeFailureRemovesPreviousAggregate() throws Exception {
         Path root = fixture("filter { includeTestsMatching 'example.FastTest.alpha' }", false, false);
         assignment(root, Set.of("gradle::test::example.FastTest#alpha"));
-        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, "8.14", false, List.of(MAPPING));
         assertEquals(Set.of("gradle::test::example.FastTest#alpha"), aggregate(root));
         Files.writeString(root.resolve("build.gradle"),
                 "\ntasks.named('test') { testClassesDirs = sourceSets.main.output.classesDirs }\n",
                 java.nio.file.StandardOpenOption.APPEND);
-        BuildResult result = run(root, "8.14", true, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        BuildResult result = run(root, "8.14", true, List.of(MAPPING));
         assertTrue(result.getOutput().contains(":test"), result.getOutput());
         assertTrue(result.getOutput().contains("production"), result.getOutput());
         assertFalse(Files.exists(root.resolve("build/stp/executable-fragment.json")),
@@ -201,7 +201,7 @@ class GradleInventoryFiltersFunctionalTest {
         Set<String> identities = inventory(root).stream().map(Object::toString).collect(Collectors.toSet());
         assertEquals(expected, identities);
         assignment(root, identities);
-        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, "8.14", false, List.of(MAPPING));
         assertEquals(expected, aggregate(root));
     }
 
@@ -214,7 +214,7 @@ class GradleInventoryFiltersFunctionalTest {
         }
         assignment(root, Set.of("gradle::test::example.FastTest#alpha"));
         for (int i = 0; i < 2; i++) {
-            BuildResult result = run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false", "--configuration-cache"));
+            BuildResult result = run(root, "8.14", false, List.of(MAPPING, "--configuration-cache"));
             if (i == 1) assertTrue(result.getOutput().contains("Reusing configuration cache."));
             assertEquals(Set.of("gradle::test::example.FastTest#alpha"), aggregate(root));
         }
@@ -238,7 +238,6 @@ class GradleInventoryFiltersFunctionalTest {
                 %s
                 smartTestPicker {
                   runtimeSchemaVersion = 3
-                  executableInventoryDiscovery = providers.systemProperty('stp.executableInventoryDiscovery').orElse('true').map { Boolean.parseBoolean(it) }
                   revision = providers.fileContents(layout.projectDirectory.file('revision.txt')).asText.map { it.trim() }
                   shardId = 'local'; executableAssignmentFile = 'assignment.json'
                   mappingTestTasks = %s
@@ -324,7 +323,7 @@ class GradleInventoryFiltersFunctionalTest {
         assertTrue(assigned.contains(healthy));
         assertEquals(1, skipped.size(), "Discovery must retain the skipped method or template");
         assignment(root, assigned.stream().map(Object::toString).collect(Collectors.toSet()));
-        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, "8.14", false, List.of(MAPPING));
         Path output = root.resolve("build/stp/executable-fragment.json");
         System.out.println("SKIP FRAGMENT " + scenario + " collector=" + collector + ": " + Files.readString(output));
         var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));
@@ -404,7 +403,7 @@ class GradleInventoryFiltersFunctionalTest {
         var skipped = new TreeSet<>(expected);
         skipped.removeAll(mapped);
         assignment(root, assigned.stream().map(Object::toString).collect(Collectors.toSet()));
-        run(root, "8.14", false, List.of(MAPPING, "-Dstp.executableInventoryDiscovery=false"));
+        run(root, "8.14", false, List.of(MAPPING));
         Path output = root.resolve("build/stp/executable-fragment.json");
         System.out.println("CONTAINER FRAGMENT " + collector + " " + scenario + ": " + Files.readString(output));
         var decoded = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(output));

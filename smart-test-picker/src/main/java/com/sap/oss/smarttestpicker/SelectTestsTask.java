@@ -26,7 +26,6 @@ import org.gradle.work.DisableCachingByDefault;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import com.sap.oss.smarttestpicker.selector.SchemaV2SelectorFlow;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
@@ -60,7 +59,7 @@ public abstract class SelectTestsTask extends DefaultTask
 	@InputFiles @Optional @PathSensitive(PathSensitivity.NONE)
 	public abstract RegularFileProperty getCoverageMapFile();
 
-	/** Revision-bound logical (v2) or executable (v3) head inventory. */
+	/** Revision-bound executable head inventory. */
 	@InputFiles @Optional @PathSensitive(PathSensitivity.NONE)
 	public abstract RegularFileProperty getHeadTestInventoryFile();
 
@@ -102,27 +101,10 @@ public abstract class SelectTestsTask extends DefaultTask
 		{
 			throw new GradleException("Cannot invalidate previous test selection", failure);
 		}
-		boolean explicit = GradleExplicitPrSelection.requested(getIntegrationRevision().getOrNull(),
-				getPrBaseRevision().getOrNull(), getPrHeadRevision().getOrNull());
-		if (explicit)
-		{
-			if (!getIntegrationRevision().isPresent() || !getPrBaseRevision().isPresent()
-					|| !getPrHeadRevision().isPresent())
-				throw new GradleException("Explicit PR mode requires integrationRevision, prBaseRevision, and prHeadRevision");
-			selectExplicit();
-			return;
-		}
-		getExplicitResultFile().getAsFile().get().delete();
-		SelectionOutput output = new SchemaV2SelectorFlow().select(
-				getCoverageMapFile().getAsFile().get(),
-				getHeadTestInventoryFile().getAsFile().getOrNull(),
-				getWorkspace().get().getAsFile(),
-				getMaxCommitDistance().get(),
-				getFullSuiteTriggers().getOrElse(List.of()));
-
-		getLogger().lifecycle("[SmartTestPicker] Status: {} \u2014 {}", output.getStatus(), output.getReason());
-
-		write(getSelectedTestsFile().getAsFile().get(), output);
+		if (getIntegrationRevision().getOrElse("").isBlank() || getPrBaseRevision().getOrElse("").isBlank()
+				|| getPrHeadRevision().getOrElse("").isBlank())
+			throw new GradleException("Selection requires integrationRevision, prBaseRevision, and prHeadRevision");
+		selectExplicit();
 	}
 
 	private void selectExplicit()

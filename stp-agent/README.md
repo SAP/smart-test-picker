@@ -23,15 +23,15 @@ Arguments are semicolon-separated:
 
 Method-entry instrumentation is enabled by default. `includes` is optional, but an empty set instruments nothing. `instrumentation=off` remains available only for bounded diagnostics and tests.
 
-The agent is wired into the Gradle mapping backend and the prepared Maven ASM mapping path. It projects runtime observations into logical schema-2 or target-qualified executable schema-3 fragments according to the invocation contract. The shaded artifact includes `stp-runtime` and the JUnit adapter.
+The agent is wired into the Gradle mapping backend and the prepared Maven ASM mapping path. It projects runtime observations directly into target-qualified executable schema-3 fragments. The default is 3; explicit 1, 2, 4 and malformed schema options are rejected. The shaded artifact includes `stp-runtime` and the JUnit adapter.
 
 Maven preparation and Gradle schema-v3 mapping supply `productionSourcesFile` (one absolute production
 directory/main-JAR path per line) and `requireInstrumentation=true`. The allowlist
 is an additional code-source restriction, not a replacement for package filters.
 Unknown code sources and test artifacts cannot pass it. The guard refuses to write
 a fragment when `classesTransformed` is zero, retaining scope/count diagnostics.
-Raw-agent callers must provide these options themselves; standalone Gradle schema 2 also enables
-the zero-instrumentation guard but does not derive v3 production scope. See
+Raw-agent callers must provide these options themselves. Diagnostic-only operation needs no target;
+fragment output requires revision, shard and exact execution-target binding. See
 [Maven scope validation](https://github.com/SAP/smart-test-picker/blob/2cf74c0466049cbf80fe1bf38ed794e113f9fbef/verification/maven-asm-08/REPORT.md).
 
 Method-entry probes carry JVM-local dense ordinals, each resolving to exactly one

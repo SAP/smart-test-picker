@@ -246,6 +246,19 @@ class MavenPublishedSelectionWorkflowTest {
         assertNotEquals(0, failure.exitCode(), failure.output());
         assertSelection(read(root.resolve("target/selected-tests.json")), Set.of(A));
         assertExecuted(root, Set.of(A));
+        byte[] previousDecision = Files.readAllBytes(root.resolve("target/selected-tests.json"));
+        byte[] previousReport = Files.readAllBytes(root.resolve("target/explicit-pr-selection-result.json"));
+        for (String goal : List.of("select-tests", "root-select-tests", "smart-test")) {
+            Files.write(root.resolve("target/selected-tests.json"), previousDecision);
+            Files.write(root.resolve("target/explicit-pr-selection-result.json"), previousReport);
+            clearMarkers(root);
+            var invalid = maven(root, PLUGIN + goal);
+            assertNotEquals(0, invalid.exitCode(), invalid.output());
+            assertTrue(invalid.output().contains("integrationRevision") && invalid.output().contains("prHeadRevision"), invalid.output());
+            assertFalse(Files.exists(root.resolve("target/selected-tests.json")), goal);
+            assertFalse(Files.exists(root.resolve("target/explicit-pr-selection-result.json")), goal);
+            assertExecuted(root, Set.of());
+        }
         for (var entry : raw.entrySet()) assertArrayEquals(entry.getValue(), Files.readAllBytes(entry.getKey()));
     }
 

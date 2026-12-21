@@ -6,6 +6,9 @@ execution. Unsupported asynchronous handoffs, escaped work and shared applicatio
 state can still limit attribution. See [collector comparison](asm-vs-jacoco.md),
 [context propagation](asm-context-propagation.md) and [compatibility](compatibility.md).
 
+The runtime projector produces executable schema-3 fragments directly. Mapped tests, unmapped tests
+and setup scopes carry the configured execution target; no logical coverage-format conversion occurs.
+
 ## Scope and execution
 
 Gradle derives includes from the production classes directories and project JARs

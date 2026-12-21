@@ -3,7 +3,7 @@
 package com.sap.oss.smarttestpicker.runtime;
 
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
+import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.runtime.model.MethodIdentity;
 import com.sap.oss.smarttestpicker.runtime.model.TestExecutionStatus;
 import com.sap.oss.smarttestpicker.runtime.model.TestIdentity;
@@ -107,15 +107,15 @@ class RuntimeSuspensionTest {
 		service.beginTest(m2);
 		service.recordMethod(b);
 		service.endTest(m2, PASS);
-		var codec = new CoverageFragmentCodec();
-		Path output = directory.resolve("coverage-fragment-v2.json");
+		var codec = new ExecutableCoverageFragmentCodec();
+		Path output = directory.resolve("coverage-fragment-v3.json");
 		Files.write(output, codec.serialize(project()));
 		var fragment = codec.deserialize(Files.readAllBytes(output));
 		assertTrue(fragment.collectionCompleted());
 		assertEquals(Set.of(logical("m2")), fragment.tests().keySet());
 		assertEquals(Set.of(new com.sap.oss.smarttestpicker.coverage.model.MethodIdentity("example.Target", "B", "()V")),
 				fragment.tests().get(logical("m2")).coveredMethods());
-		assertEquals(java.util.List.of(new com.sap.oss.smarttestpicker.coverage.model.UnmappedTest(
+		assertEquals(java.util.List.of(new com.sap.oss.smarttestpicker.coverage.model.ExecutableUnmappedTest(
 				logical("m1"), UnmappedReason.COLLECTION_FAILED)), fragment.unmapped());
 	}
 
@@ -262,13 +262,14 @@ class RuntimeSuspensionTest {
 		return aggregator.snapshot().tests().stream().filter(test -> test.identity().equals(identity)).findFirst().orElseThrow();
 	}
 
-	private com.sap.oss.smarttestpicker.coverage.model.CoverageFragment project() {
+	private com.sap.oss.smarttestpicker.coverage.model.ExecutableCoverageFragment project() {
 		return new AsmCoverageFragmentProjector().project(aggregator.snapshot(),
-				FragmentProjectionConfig.of("revision", "shard"), CollectorIntegrity.healthy()).fragment();
+				FragmentProjectionConfig.v3("revision", "shard", "maven:."), CollectorIntegrity.healthy()).fragment();
 	}
 
-	private static com.sap.oss.smarttestpicker.coverage.model.TestIdentity logical(String method) {
-		return new com.sap.oss.smarttestpicker.coverage.model.TestIdentity("example.Tests", method);
+	private static com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity logical(String method) {
+		return new com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget.parse("maven:."),
+				new com.sap.oss.smarttestpicker.coverage.model.TestIdentity("example.Tests", method));
 	}
 
 	private static TestIdentity identity(String method) {

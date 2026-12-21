@@ -19,8 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
-import com.sap.oss.smarttestpicker.coverage.model.Completeness;
-import com.sap.oss.smarttestpicker.coverage.model.CoverageMap;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapLifecycleState;
 import com.sap.oss.smarttestpicker.coverage.model.CoverageMapRevision;
 import com.sap.oss.smarttestpicker.coverage.model.BuildTool;
@@ -36,7 +34,6 @@ import com.sap.oss.smarttestpicker.coverage.model.TestCoverage;
 import com.sap.oss.smarttestpicker.coverage.model.TestIdentity;
 import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 import com.sap.oss.smarttestpicker.coverage.model.UnmappedReason;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 
 class ExplicitPrSelectorFlowTest
@@ -44,14 +41,59 @@ class ExplicitPrSelectorFlowTest
 	private static final TestIdentity TEST = new TestIdentity("com.example.ServiceTest", "works");
 	@TempDir Path temporary;
 
+	@Test void executableSelectionWorksWithoutTheLogicalMapDecoder() throws Exception
+	{
+		Repo repo = repo(); String base = repo.head();
+		repo.write("src/main/java/com/example/Service.java", "package com.example; class Service {}");
+		repo.commit("production change"); String head = repo.head();
+		try (var loader = new java.net.URLClassLoader(new java.net.URL[] {
+				ExplicitPrSelectorFlow.class.getProtectionDomain().getCodeSource().getLocation(),
+				getClass().getProtectionDomain().getCodeSource().getLocation()}, getClass().getClassLoader()) {
+			@Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+				if (name.equals("com.sap.oss.smarttestpicker.coverage.serialization.CoverageMapCodec"))
+					throw new ClassNotFoundException("Retired logical map decoder is unavailable");
+				if (!name.startsWith("com.sap.oss.smarttestpicker.")) return super.loadClass(name, resolve);
+				synchronized (getClassLoadingLock(name)) {
+					Class<?> value = findLoadedClass(name);
+					if (value == null) value = findClass(name);
+					if (resolve) resolveClass(value);
+					return value;
+				}
+			}
+		}) {
+			var call = loader.loadClass(ExecutableSelectionCall.class.getName()).getMethod("select", Path.class, String.class, String.class);
+			assertEquals("SELECTED:[gradle::test::com.example.ServiceTest#works]", call.invoke(null, repo.root, base, head));
+		}
+	}
+
+	/** Executes the public API in a runtime that cannot load the retired decoder. */
+	public static final class ExecutableSelectionCall {
+		public static String select(Path root, String base, String head) throws Exception {
+			var test = new ExecutableTestIdentity(ExecutionTarget.parse("gradle::test"), TEST);
+			var shard = new ShardId("one");
+			var complete = new ExecutableCompleteness(Set.of(test), Set.of(test), Set.of(shard), Set.of(shard),
+					Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
+			var coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
+			var map = new ExecutableCoverageMap(3, new CoverageMapRevision(base), Instant.EPOCH,
+					new GeneratorProvenance("test", "test", "test", "17"), Map.of(test, coverage), List.of(), List.of(),
+					complete, new MapStatistics(1, 1, 0, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null);
+			Path file = root.resolve("native-map.json.gz");
+			new ExecutableCoverageMapCodec().write(map, file);
+			var result = new ExplicitPrSelectorFlow().selectExecutable(file.toFile(), root.toFile(),
+					ExecutableHeadTestInventory.atRevision(head, Set.of(test)), base, base, head, 10, List.of());
+			var output = result.output().orElseThrow(() -> new AssertionError(result.reason()));
+			return output.getStatus() + ":" + output.getSelectedExecutableTests();
+		}
+	}
+
 	@Test void freshExplicitPrBindsMapAndExplicitHead() throws Exception
 	{
 		Repo repo = repo(); String r1 = repo.head();
 		repo.write("src/main/java/com/example/Head.java", "class Head {}"); repo.commit("R2"); String r2 = repo.head();
 		ExplicitPrSelectionResult result = select(repo, r1, r1, r1, r2, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status());
-		SelectionContext context = result.context().orElseThrow();
-		assertEquals(r1, context.revision().value());
+		ExecutableSelectionContext context = result.executableContext().orElseThrow();
+		assertEquals(r1, context.map().revision().value());
 		assertEquals(r2, context.headRevision());
 	}
 
@@ -66,19 +108,18 @@ class ExplicitPrSelectorFlowTest
 				Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		var coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(r0), Instant.EPOCH,
+		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(r0), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable, coverage), List.of(),
 				List.of(), completeness, new MapStatistics(1, 1, 0, 0, 1, 0),
 				CoverageMapLifecycleState.PUBLISHED, null);
 		Path mapFile = repo.root.resolve("schema-v3-map.json");
 		new ExecutableCoverageMapCodec().write(map, mapFile);
-		var legacy = new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.root.toFile(),
-				HeadTestInventory.atRevision(r1, List.of(TEST)), r0, r0, r1, 10, List.of());
-		assertEquals(ExplicitPrSelectionStatus.ERROR, legacy.status());
-		assertTrue(legacy.reason().contains("executable head inventory"));
-		var unsupported = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-				() -> new SchemaV2SelectorFlow().select(mapFile.toFile(), null, repo.root.toFile(), 10, List.of()));
-		assertTrue(unsupported.getMessage().contains("frozen PR revisions"));
+		Path legacyInventory = repo.root.resolve("invalid-inventory.json");
+		Files.writeString(legacyInventory, "[\"com.example.ServiceTest#works\"]");
+		var invalid = new ExplicitPrSelectorFlow().selectFiles(mapFile.toFile(), legacyInventory.toFile(), repo.root.toFile(),
+				r0, r0, r1, 10, List.of());
+		assertEquals(ExplicitPrSelectionStatus.ERROR, invalid.status());
+		assertTrue(invalid.output().isEmpty());
 		ExplicitPrSelectionResult result = new ExplicitPrSelectorFlow().selectExecutable(mapFile.toFile(), repo.root.toFile(),
 				ExecutableHeadTestInventory.atRevision(r1, List.of(executable)), r0, r0, r1, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status());
@@ -101,7 +142,7 @@ class ExplicitPrSelectorFlowTest
 				Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		var observedOnlyA = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_V3, new CoverageMapRevision(r0), Instant.EPOCH,
+		var map = new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(r0), Instant.EPOCH,
 				new GeneratorProvenance("test", "test", "test", "17"), Map.of(passed, observedOnlyA),
 				List.of(new ExecutableUnmappedTest(failed, UnmappedReason.FAILED)), List.of(), completeness,
 				new MapStatistics(2, 1, 1, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null);
@@ -125,7 +166,7 @@ class ExplicitPrSelectorFlowTest
 		repo.write("src/main/java/com/example/Untracked.java", "class Untracked {}");
 
 		ExplicitPrSelectionResult result = select(repo, r0, r1, r1, r2, 10, List.of());
-		SelectionContext context = result.context().orElseThrow();
+		ExecutableSelectionContext context = result.executableContext().orElseThrow();
 		assertEquals(Set.of("com.example.Integration", "com.example.PullRequest"), context.changedClasses());
 		assertEquals(r2, context.headRevision());
 		assertFalse(context.changedPaths().contains("src/main/java/com/example/WorkspaceOnly.java"));
@@ -139,7 +180,7 @@ class ExplicitPrSelectorFlowTest
 		ExplicitPrSelectionResult result = select(repo, r0, integration, r0, head, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.BASE_OUT_OF_DATE, result.status());
 		assertTrue(result.output().isEmpty());
-		assertTrue(result.context().isEmpty());
+		assertTrue(result.executableContext().isEmpty());
 	}
 
 	@Test void tooOldMapAndDivergentMapFailOpen() throws Exception
@@ -207,7 +248,7 @@ class ExplicitPrSelectorFlowTest
 		repo.commitFile("workspace", "workspace");
 		ExplicitPrSelectionResult result = select(repo, r1, r1, r1, r2, r2, 10, List.of());
 		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status());
-		assertEquals(r2, result.context().orElseThrow().headRevision());
+		assertEquals(r2, result.executableContext().orElseThrow().headRevision());
 	}
 
 	private ExplicitPrSelectionResult select(Repo repo, String map, String integration, String base, String head,
@@ -219,9 +260,9 @@ class ExplicitPrSelectorFlowTest
 			String inventoryRevision, int distance, List<String> triggers) throws Exception
 	{
 		Path mapFile = repo.root.resolve("map-" + System.nanoTime() + ".json");
-		Files.write(mapFile, new CoverageMapCodec().serialize(map(map)));
-		return new ExplicitPrSelectorFlow().select(mapFile.toFile(), repo.root.toFile(),
-				HeadTestInventory.atRevision(inventoryRevision, List.of(TEST)), integration, base, head, distance, triggers);
+		new ExecutableCoverageMapCodec().write(map(map), mapFile);
+		return new ExplicitPrSelectorFlow().selectExecutable(mapFile.toFile(), repo.root.toFile(),
+				ExecutableHeadTestInventory.atRevision(inventoryRevision, List.of(executable())), integration, base, head, distance, triggers);
 	}
 	private static void assertFullSuite(ExplicitPrSelectionResult result)
 	{
@@ -237,16 +278,19 @@ class ExplicitPrSelectorFlowTest
 		run(root, "git", "config", "user.name", "Test");
 		Repo repo = new Repo(root); repo.write("README.md", "R0"); repo.commit("R0"); return repo;
 	}
-	private static CoverageMap map(String revision)
+	private static ExecutableCoverageMap map(String revision)
 	{
 		ShardId shard = new ShardId("one");
-		Completeness completeness = new Completeness(Set.of(TEST), Set.of(TEST), Set.of(shard), Set.of(shard),
+		ExecutableCompleteness completeness = new ExecutableCompleteness(Set.of(executable()), Set.of(executable()), Set.of(shard), Set.of(shard),
 				Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
 		TestCoverage coverage = new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS,
 				CollectionStatus.COLLECTED_WITH_COVERAGE);
-		return new CoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
-				new GeneratorProvenance("test", "test", "test", "17"), Map.of(TEST, coverage), List.of(), List.of(),
+		return new ExecutableCoverageMap(CoverageMapContract.SCHEMA_VERSION, new CoverageMapRevision(revision), Instant.EPOCH,
+				new GeneratorProvenance("test", "test", "test", "17"), Map.of(executable(), coverage), List.of(), List.of(),
 				completeness, new MapStatistics(1, 1, 0, 0, 1, 1), CoverageMapLifecycleState.PUBLISHED, null);
+	}
+	private static ExecutableTestIdentity executable() {
+		return new ExecutableTestIdentity(ExecutionTarget.parse("gradle::test"), TEST);
 	}
 	private static String run(Path directory, String... command) throws Exception
 	{

@@ -62,17 +62,11 @@ public abstract class SmartTestPickerExtension
 	/** Optional orchestrated shard ID. Default: {@code stp.shardId}, or the mapping task path. */
 	public abstract Property<String> getShardId();
 
-	/** Runtime fragment schema. Default: {@code stp.schemaVersion}, or {@code 2} when unset. */
+	/** Runtime fragment schema; only 3 is supported. Default: {@code stp.schemaVersion}, or {@code 3} when unset. */
 	public abstract Property<Integer> getRuntimeSchemaVersion();
-
-	/** Canonical adapter-supplied execution target. Default: {@code stp.executionTarget}, otherwise unset. */
-	public abstract Property<String> getExecutionTarget();
 
 	/** Schema-v3 executable shard assignment. Default: {@code stp.executableAssignment}, otherwise unset. */
 	public abstract Property<String> getExecutableAssignmentFile();
-
-	/** Assignment-free schema-v3 inventory discovery. Default: {@code stp.executableInventoryDiscovery}, or {@code false}. */
-	public abstract Property<Boolean> getExecutableInventoryDiscovery();
 
 	/** Fully-qualified Test-task paths in the mapping scope. Default: {@code stp.mappingTestTasks}, or an empty list. */
 	public abstract ListProperty<String> getMappingTestTasks();
@@ -84,15 +78,15 @@ public abstract class SmartTestPickerExtension
 	public abstract ListProperty<String> getCoverageExcludes();
 
 	/**
-	 * The base branch used for change detection (e.g. "main", "develop").
-	 * The coverage map is generated against this branch and used as the diff baseline.
+	 * Branch name for independent legacy generation and remote storage (e.g. "main").
+	 * Native executable selection uses the required frozen revisions, not this property.
 	 *
 	 * @return the base branch property (default: "main")
 	 */
 	public abstract Property<String> getBaseBranch();
 
 	/**
-	 * Maximum number of commits between the coverage map's commitId and HEAD.
+	 * Maximum number of commits between the coverage map revision and the frozen PR head.
 	 * If the distance exceeds this threshold, the mapping is considered stale
 	 * and the full test suite is run instead.
 	 *
@@ -100,19 +94,18 @@ public abstract class SmartTestPickerExtension
 	 */
 	public abstract Property<Integer> getMaxCommitDistance();
 
-	/** Frozen integration commit; setting any explicit revision requires all three. Default: unset. */
+	/** Required frozen integration commit for native selection. Default: unset. */
 	public abstract Property<String> getIntegrationRevision();
 
-	/** Frozen PR base commit. Default: unset. */
+	/** Required frozen PR base commit for native selection. Default: unset. */
 	public abstract Property<String> getPrBaseRevision();
 
-	/** Frozen PR head commit and provenance for newly generated head inventory. Default: unset. */
+	/** Required frozen PR head commit and provenance for generated head inventory. Default: unset. */
 	public abstract Property<String> getPrHeadRevision();
 
 	/**
-	 * When enabled, the smartTest task includes entire test classes instead of
-	 * individual test methods. Use this for projects where test methods within
-	 * a class depend on shared state or execution order.
+	 * Retained for independent legacy reporting. Native executable selection does not
+	 * use this property and never widens the target-qualified decision.
 	 *
 	 * @return the class-level selection property (default: false)
 	 */

@@ -19,10 +19,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** Compares live Gradle conventions with Maven's published parameter defaults and goal behavior. */
 class PluginDefaultParityTest {
-    // Maven cannot collect legacy ASM fragments; adding that feature is not a default change.
-    private static final Map<String, String> EXCEPTIONS = Map.of("legacyCollector",
-            "Maven schema 1/2 mapping supports only JaCoCo; Gradle standalone mapping also supports ASM.");
-
     @Test void sharedDefaultsStayAligned(@TempDir Path temporary) throws Exception {
         var project = ProjectBuilder.builder().withProjectDir(temporary.resolve("gradle").toFile()).build();
         project.getPluginManager().apply("java");
@@ -38,7 +34,7 @@ class PluginDefaultParityTest {
                 "classLevelSelection", defaults.getClassLevelSelection().get().toString(),
                 "fullSuiteTriggers", String.join(",", defaults.getFullSuiteTriggers().get()),
                 "schemaVersion", defaults.getRuntimeSchemaVersion().get().toString());
-        // Collector defaults are schema-dependent, not a literal @Parameter default. Observe the goal.
+        // Collector selection is not a literal @Parameter default. Observe the native goal.
         Path consumer = Files.createDirectories(temporary.resolve("maven"));
         Files.writeString(consumer.resolve("settings.xml"), "<settings/>");
         Files.writeString(consumer.resolve("pom.xml"), """
@@ -48,7 +44,7 @@ class PluginDefaultParityTest {
                   <pluginRepositories><pluginRepository><id>stp-local</id><url>%s</url></pluginRepository></pluginRepositories>
                 </project>
                 """.formatted(repository.toUri(), repository.toUri()));
-        for (int schema : new int[] {3, 2}) {
+        for (int schema : new int[] {3}) {
             var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress", "-U",
                     "--settings", consumer.resolve("settings.xml").toString(),
                     "-Dmaven.repo.local=" + localRepository,
@@ -61,12 +57,7 @@ class PluginDefaultParityTest {
             String output = Files.readString(log);
             assertEquals(0, process.exitValue(), output);
             boolean asm = output.contains("ASM mapping does not require JaCoCo XML reports");
-            if (schema == 3) assertEquals(defaults.getCoverageCollector().get().equals("ASM"), asm, output);
-            else {
-                assertEquals(Set.of("legacyCollector"), EXCEPTIONS.keySet());
-                assertFalse(asm, EXCEPTIONS.get("legacyCollector") + "\n" + output);
-                assertTrue(output.contains("Exec directory not found"), output);
-            }
+            assertEquals(defaults.getCoverageCollector().get().equals("ASM"), asm, output);
         }
 
         // Maven resolves timestamped SNAPSHOT publications into its local repository.

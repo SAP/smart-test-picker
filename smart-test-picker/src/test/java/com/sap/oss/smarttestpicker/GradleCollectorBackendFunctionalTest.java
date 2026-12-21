@@ -29,7 +29,7 @@ class GradleCollectorBackendFunctionalTest {
 		Path project = fixture("capabilities", collector, jacoco);
 		addCapabilityProbes(project);
 		Path build = project.resolve("build.gradle");
-		if (jacoco) {
+		{
 			String revision = new String(new ProcessBuilder("git", "rev-parse", "HEAD")
 					.directory(project.toFile()).start().getInputStream().readAllBytes()).trim();
 			Files.writeString(project.resolve("assignment.json"), """
@@ -42,10 +42,9 @@ class GradleCollectorBackendFunctionalTest {
 				test.doLast { copy { from 'build/stp'; into 'collection-snapshot' } }
 				""".formatted(revision));
 		}
-		BuildResult result = run(project, jacoco ? "generateSmartTestMapping" : "generateSmartTestCoverage");
-		Path fragment = project.resolve(jacoco ? "build/stp/executable-fragment.json"
-				: "build/stp/coverage/_generateSmartTestCoverage/fixture-capabilities/fragment.json");
-		Path collected = project.resolve(jacoco ? "collection-snapshot" : "build/stp/coverage");
+		BuildResult result = run(project, "generateSmartTestMapping");
+		Path fragment = project.resolve("build/stp/executable-fragment.json");
+		Path collected = project.resolve("collection-snapshot");
 		Path saved = Files.createDirectories(Path.of("build/stp-capabilities-01/" + collector.toLowerCase()));
 		Files.writeString(saved.resolve("gradle.log"), result.getOutput());
 		retain(collected, saved.resolve("collected"));
@@ -53,12 +52,11 @@ class GradleCollectorBackendFunctionalTest {
 		if (jacoco) retain(project.resolve("build/stp/jacoco"), saved.resolve("converted"));
 		Files.copy(fragment, saved.resolve("fragment.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		JsonObject json = JsonParser.parseString(Files.readString(fragment)).getAsJsonObject();
-		if (jacoco) new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
-		else new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
+		new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
 		assertTrue(json.getAsJsonObject("collection").get("completed").getAsBoolean());
 		assertEquals(0, json.getAsJsonArray("unmapped").size());
 		assertEquals(1, json.getAsJsonObject("tests").size());
-		String identity = (jacoco ? "gradle::test::" : "") + "example.CapabilitiesTest#probes";
+		String identity = "gradle::test::example.CapabilitiesTest#probes";
 		JsonObject leaf = json.getAsJsonObject("tests").getAsJsonObject(identity);
 		assertNotNull(leaf, identity);
 		assertEquals("PASS", leaf.get("outcome").getAsString());
@@ -72,18 +70,11 @@ class GradleCollectorBackendFunctionalTest {
 			assertTrue(hasFile(collected, ".setup"), "Setup executed but no positive setup session was collected");
 			assertSetupReport(project.resolve("build/stp/jacoco"));
 		}
-		boolean direct = false;
-		try (var files = Files.walk(collected)) {
-			for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList()) {
-				JsonObject value = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-				if (value.has("tests") && value.has("schemaVersion") && value.get("schemaVersion").getAsString().equals("2")) direct = true;
-			}
-		}
 		CollectorCapabilities observed = new CollectorCapabilities(
 				leaf.getAsJsonArray("classes").toString().contains("example.OverloadedService"),
 				methods.contains("example.ImplicitException#length"), setup,
 				methods.contains("example.OverloadedService#value(Ljava/lang/String;)Ljava/lang/String;")
-						&& !methods.contains("example.OverloadedService#value(I)I"), direct);
+						&& !methods.contains("example.OverloadedService#value(I)I"));
 		Files.writeString(saved.resolve("observed.txt"), observed + "\n");
 		System.out.println("Gradle " + collector + " observed: " + observed);
 		assertEquals(observed, jacoco ? new JacocoCoverageCollectorBackend(null).capabilities()
@@ -142,20 +133,6 @@ class GradleCollectorBackendFunctionalTest {
 		assertFalse(Files.exists(project.resolve("build/stp/executable-fragment.json")));
 		Path saved = Files.createDirectories(Path.of("build/stp-gradle-setup-01/negative-" + fault));
 		Files.writeString(saved.resolve("gradle.log"), result.getOutput());
-	}
-
-	@Test void legacyJacocoRejectsPositiveSetupRatherThanPublishingAPseudoTest() throws Exception {
-		Path project = fixture("legacy-setup", "JACOCO", true);
-		addCapabilityProbes(project);
-		Files.createDirectories(project.resolve("build"));
-		Files.writeString(project.resolve("build/test-coverage-map.json"), "stale map");
-		var result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
-				.withArguments("generateSmartTestMapping", "--stacktrace").buildAndFail();
-		assertTrue(result.getOutput().contains("Legacy Gradle JaCoCo mapping cannot represent positive setup coverage"), result.getOutput());
-		assertFalse(Files.exists(project.resolve("build/test-coverage-map.json")));
-		Path saved = Files.createDirectories(Path.of("build/stp-gradle-setup-01/legacy-rejected"));
-		Files.writeString(saved.resolve("gradle.log"), result.getOutput());
-		retain(project.resolve("build/jacoco-xml"), saved.resolve("reports"));
 	}
 
 	private static void addCapabilityProbes(Path project) throws IOException {
@@ -249,30 +226,30 @@ class GradleCollectorBackendFunctionalTest {
 			dependencies { testImplementation files('%s') }
 			test { systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true' }
 			""".formatted(slash(coreJar())));
-		BuildResult result = run(project, "generateSmartTestCoverage");
-		assertEquals(SUCCESS, result.task(":generateSmartTestCoverage").getOutcome());
+		BuildResult result = run(project, "generateSmartTestMapping");
+		assertEquals(SUCCESS, result.task(":test").getOutcome());
 		assertFalse(result.getOutput().contains("Active JaCoCo runtime"), result.getOutput());
 		assertFalse(result.getOutput().contains("JacocoPerTestListener"), result.getOutput());
-		assertAsmFragment(project, "revision-consumer-core", "fixture-consumer-core");
+		assertAsmFragment(project, "fixture-consumer-core");
 		var json = JsonParser.parseString(Files.readString(project.resolve(
-				"build/stp/coverage/_generateSmartTestCoverage/fixture-consumer-core/fragment.json"))).getAsJsonObject();
+				"build/stp/coverage/_test/fixture-consumer-core/fragment.json"))).getAsJsonObject();
 		assertEquals(1, json.getAsJsonObject("tests").size());
 		assertEquals(0, json.getAsJsonArray("unmapped").size());
 		assertFalse(Files.exists(project.resolve("build/jacoco")));
 	}
 
 	@Test
-	void defaultAndExplicitAsmProduceDescriptorAwareSchemaV2FragmentsAndRemainIsolated() throws Exception {
+	void defaultAndExplicitAsmProduceDescriptorAwareExecutableFragmentsAndRemainIsolated() throws Exception {
 		Path defaultProject = fixture("default-asm", null, false);
-		BuildResult defaultBuild = run(defaultProject, "generateSmartTestCoverage");
-		assertEquals(SUCCESS, defaultBuild.task(":generateSmartTestCoverage").getOutcome());
+		BuildResult defaultBuild = run(defaultProject, "generateSmartTestMapping");
+		assertEquals(SUCCESS, defaultBuild.task(":test").getOutcome());
 		assertTrue(defaultBuild.getOutput().contains("Smart Test Picker coverage collector: ASM"));
-		assertAsmFragment(defaultProject, "revision-default-asm", "fixture-default-asm");
+		assertAsmFragment(defaultProject, "fixture-default-asm");
 
 		Path explicitProject = fixture("explicit-asm", "ASM", false);
-		run(explicitProject, "generateSmartTestCoverage");
-		assertAsmFragment(explicitProject, "revision-explicit-asm", "fixture-explicit-asm");
-		assertFalse(Files.exists(defaultProject.resolve("build/stp/coverage/_generateSmartTestCoverage/fixture-explicit-asm")));
+		run(explicitProject, "generateSmartTestMapping");
+		assertAsmFragment(explicitProject, "fixture-explicit-asm");
+		assertFalse(Files.exists(defaultProject.resolve("build/stp/coverage/_test/fixture-explicit-asm")));
 	}
 
 	@Test
@@ -282,8 +259,9 @@ class GradleCollectorBackendFunctionalTest {
 		Files.writeString(buildFile, Files.readString(buildFile).replace(
 				"coverageIncludes = ['example.']",
 				"runtimeSchemaVersion = 3\n    coverageIncludes = ['example.']"));
+		Files.writeString(buildFile, Files.readString(buildFile).replace("executableAssignmentFile='assignment.json'", ""));
 		BuildResult result = GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath()
-				.withArguments("generateSmartTestCoverage", "--stacktrace").buildAndFail();
+				.withArguments("generateSmartTestMapping", "--stacktrace").buildAndFail();
 		assertTrue(result.getOutput().contains("requires -Dstp.executableAssignment"));
 	}
 
@@ -303,17 +281,17 @@ class GradleCollectorBackendFunctionalTest {
 			}
 			""");
 		Files.writeString(project.resolve("build.gradle"), Files.readString(project.resolve("build.gradle"))
-				+ "\ntasks.named('generateSmartTestCoverage') { ignoreFailures = true }\n");
-		run(project, "generateSmartTestCoverage", "--rerun-tasks");
-		Path fragmentFile = project.resolve("build/stp/coverage/_generateSmartTestCoverage/fixture-failed-asm/fragment.json");
-		var fragment = new com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec()
+				+ "\ntasks.named('test') { ignoreFailures = true }\n");
+		run(project, "generateSmartTestMapping", "--rerun-tasks");
+		Path fragmentFile = project.resolve("build/stp/coverage/_test/fixture-failed-asm/fragment.json");
+		var fragment = new ExecutableCoverageFragmentCodec()
 				.deserialize(Files.readAllBytes(fragmentFile));
 		assertTrue(fragment.collectionCompleted());
 		assertTrue(fragment.tests().isEmpty());
 		assertEquals(com.sap.oss.smarttestpicker.coverage.model.UnmappedReason.FAILED,
 				fragment.unmapped().get(0).reason());
 		assertFalse(Files.readString(fragmentFile).contains("LaterService"));
-		assertTrue(Files.readString(project.resolve("build/test-results/generateSmartTestCoverage/TEST-example.OverloadedServiceTest.xml"))
+		assertTrue(Files.readString(project.resolve("build/test-results/test/TEST-example.OverloadedServiceTest.xml"))
 				.contains("failure"));
 	}
 
@@ -334,54 +312,57 @@ class GradleCollectorBackendFunctionalTest {
 		Files.writeString(project.resolve("build.gradle"), build);
 
 		BuildResult result = GradleRunner.create().withProjectDir(project.toFile())
-				.withArguments("generateSmartTestCoverage", "--stacktrace").forwardOutput().build();
-		assertEquals(SUCCESS, result.task(":generateSmartTestCoverage").getOutcome());
-		assertAsmFragment(project, "revision-external-published", "fixture-external-published");
+				.withArguments("generateSmartTestMapping", "--stacktrace").forwardOutput().build();
+		assertEquals(SUCCESS, result.task(":test").getOutcome());
+		assertAsmFragment(project, "fixture-external-published");
 	}
 
 	@Test
-	void jacocoFallbackUsesLegacyCollectorWithoutAsmAgent() throws Exception {
+	void explicitJacocoProducesExecutableCoverageWithoutAsmAgent() throws Exception {
 		Path project = fixture("jacoco", "JACOCO", true);
 		BuildResult result = run(project, "generateSmartTestMapping");
-		assertEquals(SUCCESS, result.task(":generateSmartTestCoverage").getOutcome());
+		assertEquals(SUCCESS, result.task(":test").getOutcome());
 		assertTrue(result.getOutput().contains("Smart Test Picker coverage collector: JACOCO"));
-		assertFalse(Files.exists(project.resolve("build/stp")));
-		assertTrue(hasFile(project.resolve("build/jacoco"), ".exec"), "legacy per-test JaCoCo exec output missing");
-		assertTrue(hasFile(project.resolve("build/jacoco-xml"), ".xml"), "legacy JaCoCo XML output missing");
-		assertTrue(Files.isRegularFile(project.resolve("build/test-coverage-map.json")), "legacy map missing");
+		assertFalse(Files.exists(project.resolve("build/stp/coverage")));
+		assertTrue(hasFile(project.resolve("build/stp/jacoco"), ".exec"), "per-test JaCoCo exec output missing");
+		assertTrue(hasFile(project.resolve("build/stp/jacoco"), ".xml"), "JaCoCo XML output missing");
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(
+				Files.readAllBytes(project.resolve("build/stp/executable-fragment.json")));
+		assertEquals(java.util.Set.of(com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity.parse(
+				"gradle::test::example.OverloadedServiceTest#mapsDescriptorExactly")), fragment.tests().keySet());
 	}
 
 	@Test
 	void asmCoexistsWithOrdinaryProjectJacocoAndConfigurationCache() throws Exception {
 		Path project = fixture("coexist", "ASM", true);
-		BuildResult first = run(project, "generateSmartTestCoverage", "--configuration-cache");
-		assertEquals(SUCCESS, first.task(":generateSmartTestCoverage").getOutcome());
-		assertAsmFragment(project, "revision-coexist", "fixture-coexist");
+		BuildResult first = run(project, "generateSmartTestMapping", "--configuration-cache");
+		assertEquals(SUCCESS, first.task(":test").getOutcome());
+		assertAsmFragment(project, "fixture-coexist");
 		assertTrue(hasFile(project.resolve("build/jacoco"), ".exec"), "ordinary JaCoCo exec output missing");
 
-		BuildResult second = run(project, "generateSmartTestCoverage", "--configuration-cache", "--rerun-tasks");
+		BuildResult second = run(project, "generateSmartTestMapping", "--configuration-cache", "--rerun-tasks");
 		assertTrue(second.getOutput().contains("Reusing configuration cache."));
-		assertAsmFragment(project, "revision-coexist", "fixture-coexist");
+		assertAsmFragment(project, "fixture-coexist");
 		assertTrue(hasFile(project.resolve("build/jacoco"), ".exec"));
 	}
 
 	@Test
 	void collectorStateDoesNotLeakWhenSwitchingInEitherDirection() throws Exception {
 		Path project = fixture("switching", "JACOCO", true);
-		run(project, "generateSmartTestCoverage", "--rerun-tasks");
-		assertFalse(Files.exists(project.resolve("build/stp")));
+		run(project, "generateSmartTestMapping", "--rerun-tasks");
+		assertFalse(Files.exists(project.resolve("build/stp/coverage")));
 
 		Path buildFile = project.resolve("build.gradle");
 		Files.writeString(buildFile, Files.readString(buildFile).replace("coverageCollector = 'JACOCO'",
 				"coverageCollector = 'ASM'"));
-		run(project, "generateSmartTestCoverage", "--rerun-tasks");
-		Path fragment = project.resolve("build/stp/coverage/_generateSmartTestCoverage/fixture-switching/fragment.json");
+		run(project, "generateSmartTestMapping", "--rerun-tasks");
+		Path fragment = project.resolve("build/stp/coverage/_test/fixture-switching/fragment.json");
 		assertTrue(Files.isRegularFile(fragment));
 		String asmFragment = Files.readString(fragment);
 
 		Files.writeString(buildFile, Files.readString(buildFile).replace("coverageCollector = 'ASM'",
 				"coverageCollector = 'JACOCO'"));
-		run(project, "generateSmartTestCoverage", "--rerun-tasks");
+		run(project, "generateSmartTestMapping", "--rerun-tasks");
 		assertEquals(asmFragment, Files.readString(fragment), "JaCoCo run rewrote the ASM fragment");
 	}
 
@@ -439,7 +420,7 @@ class GradleCollectorBackendFunctionalTest {
 			    }
 			}
 			""");
-		if (jacoco) {
+		{
 			git(project, "init", "-q");
 			git(project, "config", "commit.gpgsign", "false");
 			git(project, "config", "tag.gpgsign", "false");
@@ -448,7 +429,25 @@ class GradleCollectorBackendFunctionalTest {
 			git(project, "add", ".");
 			git(project, "commit", "-qm", "fixture");
 		}
+		String revision = head(project);
+		Files.writeString(project.resolve("assignment.json"), """
+			{"version":1,"revision":"%s","shardId":"fixture-%s",
+			 "tests":["gradle::test::example.OverloadedServiceTest#mapsDescriptorExactly"]}
+			""".formatted(revision, name));
+		Files.writeString(project.resolve("build.gradle"), Files.readString(project.resolve("build.gradle"))
+				+ "\nsmartTestPicker { revision='" + revision + "'; executableAssignmentFile='assignment.json' }\n");
 		return project;
+	}
+
+	private static String head(Path project) throws IOException {
+		try {
+			var process = new ProcessBuilder("git", "rev-parse", "HEAD").directory(project.toFile()).start();
+			String revision = new String(process.getInputStream().readAllBytes()).trim();
+			if (process.waitFor() != 0) throw new IOException("Cannot resolve fixture revision");
+			return revision;
+		} catch (InterruptedException failure) {
+			Thread.currentThread().interrupt(); throw new IOException(failure);
+		}
 	}
 
 	private static void git(Path project, String... arguments) throws IOException {
@@ -469,12 +468,12 @@ class GradleCollectorBackendFunctionalTest {
 				.withArguments(arguments).forwardOutput().build();
 	}
 
-	private void assertAsmFragment(Path project, String revision, String shard) throws IOException {
-		Path fragment = project.resolve("build/stp/coverage/_generateSmartTestCoverage/" + shard + "/fragment.json");
+	private void assertAsmFragment(Path project, String shard) throws IOException {
+		Path fragment = project.resolve("build/stp/coverage/_test/" + shard + "/fragment.json");
 		assertTrue(Files.isRegularFile(fragment), "fragment missing: " + fragment);
 		JsonObject json = JsonParser.parseString(Files.readString(fragment)).getAsJsonObject();
-		assertEquals(2, json.get("schemaVersion").getAsInt());
-		assertEquals(revision, json.get("revision").getAsString());
+		assertEquals(3, json.get("schemaVersion").getAsInt());
+		assertEquals(head(project), json.get("revision").getAsString());
 		assertEquals(shard, json.get("shardId").getAsString());
 		assertTrue(json.toString().contains("OverloadedServiceTest"));
 		assertTrue(json.toString().contains("value(Ljava/lang/String;)Ljava/lang/String;"));

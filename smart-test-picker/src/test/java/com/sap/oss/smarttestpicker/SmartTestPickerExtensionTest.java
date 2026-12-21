@@ -22,10 +22,8 @@ class SmartTestPickerExtensionTest
 		project = ProjectBuilder.builder().build();
 		project.getPluginManager().apply("java");
 		project.getPluginManager().apply("com.sap.oss.smart-test-picker");
-		assertNotNull(project.getTasks().findByName("generateHeadTestInventory"));
-		assertTrue(project.getTasks().getByName("selectTests").getTaskDependencies()
-				.getDependencies(project.getTasks().getByName("selectTests")).stream()
-				.anyMatch(task -> task.getName().equals("generateHeadTestInventory")));
+		assertNotNull(project.getTasks().findByName("generateGradleExecutableHeadTestInventory"));
+		assertNull(project.getTasks().findByName("generateHeadTestInventory"));
 		extension = project.getExtensions().getByType(SmartTestPickerExtension.class);
 	}
 

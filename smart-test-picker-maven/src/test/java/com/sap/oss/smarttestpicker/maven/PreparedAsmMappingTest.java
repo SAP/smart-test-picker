@@ -21,8 +21,35 @@ import org.eclipse.aether.resolution.ArtifactRequest;
 import org.eclipse.aether.resolution.ArtifactResolutionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PreparedAsmMappingTest {
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void missingSessionFailsClearlyWithoutPreparingMapping(boolean emptyAssignment, @TempDir Path temp) throws Exception {
+		AtomicInteger requests = new AtomicInteger();
+		var mojo = mojo(temp, "7.8-test", requests);
+		if (emptyAssignment) Files.writeString(temp.resolve("assignment.json"), """
+			{"version":1,"revision":"rev","shardId":"shard","tests":[]}
+			""");
+		set(mojo, "session", null);
+		Path aggregate = temp.resolve("accepted-fragment.json");
+		Path evidence = temp.resolve("accepted-evidence.json");
+		Files.writeString(aggregate, "previous fragment");
+		Files.writeString(evidence, "previous evidence");
+		set(mojo, "aggregateOutput", aggregate.toFile());
+		set(mojo, "aggregateEvidenceOutput", evidence.toFile());
+
+		var failure = assertThrows(MojoExecutionException.class, mojo::execute);
+		assertAll(
+				() -> assertTrue(failure.getMessage().contains("Maven session is required for executable mapping preparation"), failure.getMessage()),
+				() -> assertEquals(0, requests.get()),
+				() -> assertFalse(Files.exists(temp.resolve("target"))),
+				() -> assertFalse(Files.exists(aggregate)),
+				() -> assertFalse(Files.exists(evidence)));
+	}
+
 	@Test void frozenCollectorRejectsCliOverridesBeforeResolution(@TempDir Path temp) throws Exception {
 		for (String expected : List.of("ASM", "JACOCO")) {
 			AtomicInteger requests = new AtomicInteger();

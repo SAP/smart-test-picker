@@ -36,7 +36,7 @@ final class GradleExecutionTargets {
 		}
 		List<Test> concrete = root.getAllprojects().stream()
 				.flatMap(candidate -> candidate.getTasks().withType(Test.class).stream())
-				.filter(task -> !(task instanceof StpCoverageTest) && !task.getName().equals("smartTest"))
+				.filter(task -> !task.getName().equals("smartTest"))
 				.sorted(java.util.Comparator.comparing(Test::getPath)).toList();
 		Set<String> known = concrete.stream().map(Test::getPath).collect(java.util.stream.Collectors.toSet());
 		for (String requested : scope)
@@ -48,7 +48,7 @@ final class GradleExecutionTargets {
 	}
 
 	static boolean participates(Test task, List<String> configuredTaskPaths) {
-		return !(task instanceof StpCoverageTest) && !task.getName().equals("smartTest")
+		return !task.getName().equals("smartTest")
 				&& task.getEnabled() && (configuredTaskPaths.isEmpty() || configuredTaskPaths.contains(task.getPath()));
 	}
 }

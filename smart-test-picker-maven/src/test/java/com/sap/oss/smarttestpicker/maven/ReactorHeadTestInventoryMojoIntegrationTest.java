@@ -31,14 +31,28 @@ import com.sap.oss.smarttestpicker.coverage.model.ExecutionPlan;
 import com.sap.oss.smarttestpicker.coverage.model.ExecutionPlanMode;
 import com.sap.oss.smarttestpicker.coverage.model.GeneratorProvenance;
 import com.sap.oss.smarttestpicker.coverage.ExecutableCoverageFragmentJoiner;
-import com.sap.oss.smarttestpicker.selector.HeadTestInventoryCodec;
 import com.sap.oss.smarttestpicker.selector.ExecutableHeadTestInventoryCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFragmentCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableShardAssignmentCodec;
-import com.sap.oss.smarttestpicker.coverage.serialization.CoverageFragmentCodec;
 import com.google.gson.JsonParser;
 
 class ReactorHeadTestInventoryMojoIntegrationTest {
+    @ParameterizedTest @ValueSource(strings = {"1", "2", "4", "invalid"})
+    void preparationCannotOverrideUnsupportedSchema(String schema, @TempDir Path temp) throws Exception {
+        Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor"));
+        String revision = initializeGit(fixture);
+        Path assignment = fixture.resolve("assignment.json");
+        Files.writeString(assignment, executableAssignmentAtRevision(revision, "maven:module-a::a.ATests#a1"));
+        Path fragment = fixture.resolve("target/fragment.json");
+        Result run = maven(fixture, PLUGIN + "prepare-reactor-executable-mapping", "test",
+                "-DsmartTestPicker.schemaVersion=" + schema, "-DsmartTestPicker.revision=" + revision,
+                "-DsmartTestPicker.testsFile=" + assignment, "-DsmartTestPicker.fragmentOutput=" + fragment);
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertTrue(run.output().contains("Unsupported coverage schema: " + schema), run.output());
+        assertFalse(Files.exists(fragment));
+        assertFalse(Files.exists(fixture.resolve("module-a/target/surefire-reports")), run.output());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SkipDisabledClassTest", "SkipAbortedClassTest", "SkipRepeatedTest", "SkipFactoryTest"})
     void jacocoSkippedContainersAccountForEveryInventoriedIdentity(String scenario, @TempDir Path temp) throws Exception {
@@ -405,7 +419,7 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
 	@ValueSource(strings = { "default", "property", "literal-over-property" })
 	void asmMappingSingleReusedForkRetainsBothTestClasses(String source, @TempDir Path temp) throws Exception {
 		Path fixture = copyFixture("schema-v3-reactor", temp.resolve("reactor")); initializeGit(fixture);
-		Result install = maven(fixture, "-pl", "module-a", "-am", "install", "-DskipTests");
+		Result install = maven(fixture, "-pl", "module-a", "-am", "package", "install:install", "-DskipTests");
 		assertEquals(0, install.exitCode(), install.output());
 		if (source.equals("literal-over-property")) {
 			Path pom = fixture.resolve("module-b/pom.xml");
@@ -639,7 +653,7 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
 				new BValue().value();
 				"""));
 		String revision = initializeGit(fixture);
-		Result install = maven(fixture, "-pl", "module-a", "-am", "install", "-DskipTests");
+		Result install = maven(fixture, "-pl", "module-a", "-am", "package", "install:install", "-DskipTests");
 		assertEquals(0, install.exitCode(), install.output());
 		Path fragment = fixture.resolve("asm-fragment.json");
 		Path diagnostic = fixture.resolve("asm-diagnostic.json");
@@ -1156,213 +1170,6 @@ class ReactorHeadTestInventoryMojoIntegrationTest {
 		return "{\"version\":1,\"revision\":\"" + revision + "\",\"shardId\":\"reactor-shard\",\"tests\":["
 				+ java.util.Arrays.stream(tests).map(s -> "\"" + s + "\"").collect(java.util.stream.Collectors.joining(",")) + "]}";
 	}
-
-	@Test
-	void realMavenReactorWritesOneRevisionBoundInventoryWithoutRunningTests(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2-reactor", temp.resolve("reactor"));
-		String revision = initializeGit(fixture);
-
-		Result result = maven(fixture, "process-test-classes", PLUGIN + "generate-reactor-head-test-inventory",
-				"-DsmartTestPicker.prHeadRevision=" + revision);
-		assertEquals(0, result.exitCode(), result.output());
-		Path output = fixture.resolve(".stp/head-test-inventory.json");
-		var inventory = new HeadTestInventoryCodec().read(output.toFile());
-		assertEquals(revision, inventory.revision());
-		assertEquals(List.of(new TestIdentity("a.SameNameTests", "alpha"),
-				new TestIdentity("b.SameNameTests", "beta")), inventory.runnableTests().stream().sorted().toList());
-		assertEquals(1, Files.walk(fixture).filter(path -> path.getFileName().toString()
-				.equals("head-test-inventory.json")).count());
-		assertFalse(Files.exists(fixture.resolve("module-a/target/surefire-reports")));
-		assertFalse(Files.exists(fixture.resolve("module-b/target/surefire-reports")));
-	}
-
-	@Test
-	void duplicateIdentityAndWrongRevisionBothDeleteStaleOutput(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2-reactor", temp.resolve("reactor"));
-		String revision = initializeGit(fixture);
-		Path output = Files.createDirectories(fixture.resolve(".stp")).resolve("head-test-inventory.json");
-		Files.writeString(output, "stale");
-
-		Result collision = maven(fixture, "process-test-classes", "-Pcollision",
-				PLUGIN + "generate-reactor-head-test-inventory",
-				"-DsmartTestPicker.prHeadRevision=" + revision);
-		assertTrue(collision.exitCode() != 0, collision.output());
-		assertTrue(collision.output().contains("Unsafe duplicate Maven test identities"), collision.output());
-		assertFalse(Files.exists(output));
-
-		Files.writeString(output, "stale");
-		Result mismatch = maven(fixture, PLUGIN + "generate-reactor-head-test-inventory",
-				"-DsmartTestPicker.prHeadRevision=0000000000000000000000000000000000000000");
-		assertTrue(mismatch.exitCode() != 0, mismatch.output());
-		assertFalse(Files.exists(output));
-	}
-
-	@Test
-	void existingGoalStillGeneratesSingleModuleInventory(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2", temp.resolve("single"));
-		Result result = maven(fixture, "process-test-classes", PLUGIN + "generate-head-test-inventory");
-		assertEquals(0, result.exitCode(), result.output());
-		var inventory = new HeadTestInventoryCodec().read(
-				fixture.resolve("target/head-test-inventory.json").toFile());
-		assertTrue(inventory.runnableTests().contains(new TestIdentity("example.FixtureTests", "ordinary")));
-		assertFalse(Files.exists(fixture.resolve("target/surefire-reports")));
-	}
-
-	@Test
-	void isolatesDifferentCompleteJUnitRuntimesPerModule(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("junit-version-reactor", temp.resolve("reactor"));
-		String revision = initializeGit(fixture);
-		Result result = maven(fixture, "process-test-classes", PLUGIN + "generate-reactor-head-test-inventory",
-				"-DsmartTestPicker.prHeadRevision=" + revision, "-X");
-		assertEquals(0, result.exitCode(), result.output());
-		var inventory = new HeadTestInventoryCodec().read(fixture.resolve(".stp/head-test-inventory.json").toFile());
-		assertEquals(revision, inventory.revision());
-		assertEquals(Set.of(new TestIdentity("versions.a.OlderTests", "older"),
-				new TestIdentity("versions.a.OlderTests$NestedTests", "nested"),
-				new TestIdentity("versions.b.NewerTests", "parameterized", "java.lang.String")),
-				Set.copyOf(inventory.runnableTests()));
-		assertTrue(result.output().contains("junit-jupiter-api-5.9.3.jar"), result.output());
-		assertTrue(result.output().contains("junit-jupiter-api-5.10.2.jar"), result.output());
-		assertTrue(result.output().contains("Module fixture:module-zero:jar:1: 0 logical JUnit tests"), result.output());
-	}
-
-	@Test
-	void reportsModuleAndJUnitOriginsForInternallyBrokenRuntime(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("junit-version-reactor", temp.resolve("reactor"));
-		Result result = maven(fixture, "process-test-classes", "-Pbroken",
-				PLUGIN + "generate-reactor-head-test-inventory");
-		assertTrue(result.exitCode() != 0, result.output());
-		assertTrue(result.output().contains("fixture:module-broken:jar:1"), result.output());
-		assertTrue(result.output().contains("coherent JUnit boundary"), result.output());
-		assertTrue(result.output().contains("junit-jupiter-api-5.9.3.jar"), result.output());
-		assertTrue(result.output().contains("junit-jupiter-engine-5.10.2.jar"), result.output());
-	}
-
-	@Test
-	void dependencyClasspathReuseHasOneOwnerAndConflictingOutputFailsClosed(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("duplicate-ownership-reactor", temp.resolve("reactor"));
-		String revision = initializeGit(fixture);
-		Result safe = maven(fixture, "package", PLUGIN + "generate-reactor-head-test-inventory",
-				"-DskipTests", "-DsmartTestPicker.prHeadRevision=" + revision);
-		assertEquals(0, safe.exitCode(), safe.output());
-		var inventory = new HeadTestInventoryCodec().read(fixture.resolve(".stp/head-test-inventory.json").toFile());
-		assertEquals(Set.of(new TestIdentity("shared.SharedTests", "shared"),
-				new TestIdentity("consumer.ConsumerTests", "uniqueConsumer")), Set.copyOf(inventory.runnableTests()));
-		assertTrue(safe.output().contains("Module fixture:module-zero:jar:1: 0 logical JUnit tests"), safe.output());
-
-		Result conflict = maven(fixture, "process-test-classes", "-Pconflict", "-DskipTests",
-				PLUGIN + "generate-reactor-head-test-inventory", "-DsmartTestPicker.prHeadRevision=" + revision);
-		assertTrue(conflict.exitCode() != 0, conflict.output());
-		assertTrue(conflict.output().contains("Unsafe duplicate Maven test identities"), conflict.output());
-		assertTrue(conflict.output().contains("shared.SharedTests#shared"), conflict.output());
-		assertTrue(conflict.output().contains("fixture:module-source:jar:1"), conflict.output());
-		assertTrue(conflict.output().contains("fixture:module-conflict:jar:1"), conflict.output());
-		assertTrue(conflict.output().contains("compiled definitions differ"), conflict.output());
-		assertFalse(Files.exists(fixture.resolve(".stp/head-test-inventory.json")));
-	}
-
-	@Test
-	void reactorWithNoCompiledTestOutputFailsWithoutPublishing(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2-reactor", temp.resolve("reactor"));
-		Path output = Files.createDirectories(fixture.resolve(".stp")).resolve("head-test-inventory.json");
-		Files.writeString(output, "stale");
-		Result result = maven(fixture, PLUGIN + "generate-reactor-head-test-inventory");
-		assertTrue(result.exitCode() != 0, result.output());
-		assertTrue(result.output().contains("No compiled Maven test output is available"), result.output());
-		assertFalse(Files.exists(output));
-	}
-
-	@Test
-	void realReactorAggregatesModuleFragmentsAndEvidenceDeterministically(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2-reactor", temp.resolve("reactor"));
-		Path assignments = fixture.resolve("assignments.txt");
-		Files.writeString(assignments, "a.SameNameTests#alpha\nb.SameNameTests#beta\n");
-		Path fragment = fixture.resolve("target/final-fragment.json");
-		Path evidence = fixture.resolve("target/final-evidence.json");
-		Result result = maven(fixture, "verify", PLUGIN + "aggregate-reactor-coverage-fragment",
-				"-DsmartTestPicker.testsFile=" + assignments, "-DsmartTestPicker.fragmentOutput=" + fragment,
-				"-DsmartTestPicker.evidenceOutput=" + evidence);
-		assertEquals(0, result.exitCode(), result.output());
-		assertTrue(Files.isRegularFile(fixture.resolve("module-a/target/stp/coverage-fragment-v2.json")));
-		assertTrue(Files.isRegularFile(fixture.resolve("module-a/target/stp/execution-evidence-v1.json")));
-		assertTrue(Files.isRegularFile(fixture.resolve("module-b/target/stp/coverage-fragment-v2.json")));
-		assertTrue(Files.isRegularFile(fixture.resolve("module-b/target/stp/execution-evidence-v1.json")));
-		var decoded = new CoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
-		assertTrue(decoded.collectionCompleted());
-		assertEquals("reactor-revision", decoded.revision().value());
-		assertEquals("reactor-shard", decoded.shardId().value());
-		assertEquals(Set.of(new TestIdentity("a.SameNameTests", "alpha"), new TestIdentity("b.SameNameTests", "beta")), decoded.tests().keySet());
-		var json = JsonParser.parseString(Files.readString(evidence)).getAsJsonObject();
-		assertEquals(2, json.getAsJsonArray("EXECUTED").size());
-		assertEquals(0, json.getAsJsonArray("NON_EXECUTED").size());
-		byte[] fragmentBytes = Files.readAllBytes(fragment), evidenceBytes = Files.readAllBytes(evidence);
-		Result second = maven(fixture, PLUGIN + "aggregate-reactor-coverage-fragment",
-				"-DsmartTestPicker.testsFile=" + assignments, "-DsmartTestPicker.fragmentOutput=" + fragment,
-				"-DsmartTestPicker.evidenceOutput=" + evidence);
-		assertEquals(0, second.exitCode(), second.output());
-		assertTrue(java.util.Arrays.equals(fragmentBytes, Files.readAllBytes(fragment)));
-		assertTrue(java.util.Arrays.equals(evidenceBytes, Files.readAllBytes(evidence)));
-	}
-
-	@Test
-	void reactorAggregationFailsClosedForUnsafeModuleInputs(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2-reactor", temp.resolve("reactor"));
-		Path assignments = fixture.resolve("assignments.txt");
-		Files.writeString(assignments, "a.SameNameTests#alpha\nb.SameNameTests#beta\n");
-		Result prepare = maven(fixture, "verify"); assertEquals(0, prepare.exitCode(), prepare.output());
-		Path bFragment = fixture.resolve("module-b/target/stp/coverage-fragment-v2.json");
-		Path bEvidence = fixture.resolve("module-b/target/stp/execution-evidence-v1.json");
-		byte[] originalFragment = Files.readAllBytes(bFragment), originalEvidence = Files.readAllBytes(bEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.delete(bFragment), "Missing module coverage fragment"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.delete(bEvidence), "Missing module execution evidence"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bFragment, "{"), "coverage aggregation failed"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bFragment, new String(originalFragment).replace("reactor-revision", "wrong-revision")), "Revision mismatch"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bFragment, new String(originalFragment).replace("reactor-shard", "wrong-shard")), "Shard mismatch"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bFragment, new String(originalFragment).replace("b.SameNameTests#beta", "a.SameNameTests#alpha")), "Duplicate module fragment identity"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bFragment, new String(originalFragment).replace("b.SameNameTests#beta", "b.SameNameTests#outside")), "Unexpected test identity"); Files.write(bFragment, originalFragment);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("reactor-revision", "wrong-revision")), "Revision mismatch"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("reactor-shard", "wrong-shard")), "Shard mismatch"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("\"test\"", "\"wrong-target\"")), "testTarget mismatch"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("\"maven\"", "\"gradle\"")), "buildTool must be maven"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("\"NON_EXECUTED\": []", "\"NON_EXECUTED\": [\"b.SameNameTests#beta\"]")), "EXECUTED/NON_EXECUTED overlap"); Files.write(bEvidence, originalEvidence);
-		assertAggregationFailure(fixture, assignments, () -> Files.writeString(bEvidence, new String(originalEvidence).replace("b.SameNameTests#beta", "a.SameNameTests#alpha")), "Duplicate execution evidence identity");
-	}
-
-	@Test
-	void historicalSingleModuleInvocationPublishesCustomJenkinsPairWithoutAggregator(@TempDir Path temp) throws Exception {
-		Path fixture = copyFixture("schema-v2", temp.resolve("single"));
-		Path fragment = fixture.resolve("jenkins/custom-fragment.json");
-		Path evidence = fixture.resolve("jenkins/custom-evidence.json");
-		Result result = maven(fixture, "verify", "-DsmartTestPicker.revision=historical-revision",
-				"-DsmartTestPicker.shardId=historical-shard", "-DsmartTestPicker.fragmentOutput=" + fragment,
-				"-DsmartTestPicker.evidenceOutput=" + evidence);
-		assertEquals(0, result.exitCode(), result.output());
-		assertTrue(Files.isRegularFile(fragment));
-		assertTrue(Files.isRegularFile(evidence));
-		var decoded = new CoverageFragmentCodec().deserialize(Files.readAllBytes(fragment));
-		assertEquals(2, decoded.schemaVersion());
-		assertEquals("historical-revision", decoded.revision().value());
-		assertEquals("historical-shard", decoded.shardId().value());
-		var json = JsonParser.parseString(Files.readString(evidence)).getAsJsonObject();
-		assertEquals("historical-revision", json.get("revision").getAsString());
-		assertEquals("historical-shard", json.get("shardId").getAsString());
-		assertEquals("test", json.get("testTarget").getAsString());
-		assertEquals("maven", json.get("buildTool").getAsString());
-		assertFalse(result.output().contains("aggregate-reactor-coverage-fragment"), result.output());
-	}
-
-	private static void assertAggregationFailure(Path fixture, Path assignments, ThrowingAction mutation, String message) throws Exception {
-		Path fragment = Files.createDirectories(fixture.resolve("target")).resolve("final-fragment.json");
-		Path evidence = fixture.resolve("target/final-evidence.json");
-		Files.writeString(fragment, "stale"); Files.writeString(evidence, "stale"); mutation.run();
-		Result result = maven(fixture, PLUGIN + "aggregate-reactor-coverage-fragment",
-				"-DsmartTestPicker.testsFile=" + assignments, "-DsmartTestPicker.fragmentOutput=" + fragment,
-				"-DsmartTestPicker.evidenceOutput=" + evidence);
-		assertTrue(result.exitCode() != 0, result.output()); assertTrue(result.output().contains(message), result.output());
-		assertFalse(Files.exists(fragment)); assertFalse(Files.exists(evidence));
-	}
-
-	@FunctionalInterface private interface ThrowingAction { void run() throws Exception; }
 
 	static Result maven(Path directory, String... arguments) throws Exception {
 		Path repository = Path.of(System.getProperty("smartTestPicker.functionalTestRepository"));

@@ -20,7 +20,6 @@ import org.apache.maven.project.MavenProject;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import com.sap.oss.smarttestpicker.selector.SchemaV2SelectorFlow;
 import com.sap.oss.smarttestpicker.selector.SelectionOutput;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionResult;
 import com.sap.oss.smarttestpicker.selector.ExplicitPrSelectionStatus;
@@ -57,14 +56,14 @@ public class RootSelectTestsMojo extends AbstractMojo
 	@Parameter(property = "smartTestPicker.fullSuiteTriggers")
 	private List<String> fullSuiteTriggers;
 
-	/** Expand selection to whole test classes instead of individual methods. Default: {@code false}. */
+	/** Retained parameter; native executable selection never widens the decision. Default: {@code false}. */
 	@Parameter(defaultValue = "false", property = "smartTestPicker.classLevelSelection")
 	private boolean classLevelSelection;
-	/** Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. Default: {@code unset; explicit PR mode is disabled unless configured}. */
+	/** Frozen full integration commit for explicit PR selection; supply all three explicit revisions together. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.integrationRevision") private String integrationRevision;
-	/** Frozen full PR base commit for explicit PR selection. Default: {@code unset; required with explicit PR selection}. */
+	/** Frozen full PR base commit for explicit PR selection. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.prBaseRevision") private String prBaseRevision;
-	/** Expected full head revision for inventory or explicit PR selection. Default: {@code unset; inventory uses checked-out HEAD, explicit selection requires a full commit}. */
+	/** Frozen full PR head revision. Default: {@code unset; required for selection}. */
 	@Parameter(property = "smartTestPicker.prHeadRevision") private String prHeadRevision;
 
 	@Override
@@ -73,70 +72,28 @@ public class RootSelectTestsMojo extends AbstractMojo
 		MavenProject root = findExecutionRoot();
 		File rootTarget = new File(root.getBuild().getDirectory());
 
+		MavenExplicitPrSelection.invalidate(new File(rootTarget, "selected-tests.json"), reactorProjects);
 		File coverageMapFile = new File(rootTarget, "test-coverage-map.json");
-		if (!coverageMapFile.exists())
-		{
-			getLog().warn("[SmartTestPicker] Merged coverage map not found: " + coverageMapFile.getAbsolutePath()
-					+ " — selection will fail open to the full suite");
-		}
-
-		List<File> testClassesDirs = new ArrayList<>();
-		List<File> testSourceDirs = new ArrayList<>();
-		for (MavenProject module : reactorProjects)
-		{
-			if ("pom".equals(module.getPackaging()))
-			{
-				continue;
-			}
-			File dir = new File(module.getBuild().getDirectory(), "test-classes");
-			if (dir.exists())
-			{
-				testClassesDirs.add(dir);
-			}
-			for (String srcRoot : module.getTestCompileSourceRoots())
-			{
-				File srcDir = new File(srcRoot);
-				if (srcDir.exists())
-				{
-					testSourceDirs.add(srcDir);
-				}
-			}
-		}
 
 		File headTestInventoryFile = new File(rootTarget, "head-test-inventory.json");
 		SelectionOutput output;
-		if (MavenExplicitPrSelection.requested(integrationRevision, prBaseRevision, prHeadRevision))
+		ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
+				coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
+				integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers,
+				new MavenExecutableSelection(root.getBasedir(), reactorProjects,
+						new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
+		if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
+		if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
 		{
-			ExplicitPrSelectionResult explicit = MavenExplicitPrSelection.run(reactorProjects, root.getBasedir(),
-					coverageMapFile, headTestInventoryFile, new File(rootTarget, "explicit-pr-selection-result.json"),
-					integrationRevision, prBaseRevision, prHeadRevision, maxCommitDistance, fullSuiteTriggers,
-					new MavenExecutableSelection(root.getBasedir(), reactorProjects,
-							new MavenProviderSelection(session, pluginManager, executionPlans, repositorySystem, getLog()::debug), session), getLog());
-			if (explicit.status() == ExplicitPrSelectionStatus.ERROR) throw new MojoExecutionException(explicit.reason());
-			if (explicit.status() == ExplicitPrSelectionStatus.BASE_OUT_OF_DATE)
+			for (MavenProject module : reactorProjects)
 			{
-				for (MavenProject module : reactorProjects)
-				{
-					new File(module.getBuild().getDirectory(), "selected-tests-surefire.txt").delete();
-					module.getProperties().remove("surefire.includesFile");
-				}
-				new File(rootTarget, "selected-tests.json").delete();
-				return;
+				new File(module.getBuild().getDirectory(), "selected-tests-surefire.txt").delete();
+				module.getProperties().remove("surefire.includesFile");
 			}
-			output = explicit.output().orElseThrow();
+			new File(rootTarget, "selected-tests.json").delete();
+			return;
 		}
-		else
-		{
-			new File(rootTarget, "explicit-pr-selection-result.json").delete();
-			MavenHeadTestInventory.generate(reactorProjects, headTestInventoryFile, getLog());
-			output = new SchemaV2SelectorFlow().select(
-				coverageMapFile,
-				headTestInventoryFile,
-				root.getBasedir(),
-				maxCommitDistance,
-				fullSuiteTriggers != null ? fullSuiteTriggers : List.of());
-		}
-
+		output = explicit.output().orElseThrow();
 		getLog().info("[SmartTestPicker] Status: " + output.getStatus() + " — " + output.getReason());
 
 		// Write selected-tests.json to root target
@@ -155,36 +112,6 @@ public class RootSelectTestsMojo extends AbstractMojo
 			throw new MojoExecutionException("Failed to write selected tests file", e);
 		}
 
-		// Write Surefire includesFile to EACH reactor module's target
-		if (output.getSelectedExecutableTests() != null) return; // Native provider filters are already target-specific.
-		int modulesWritten = 0;
-		for (MavenProject module : reactorProjects)
-		{
-			if ("pom".equals(module.getPackaging()))
-			{
-				continue;
-			}
-			try
-			{
-				File moduleTarget = new File(module.getBuild().getDirectory());
-				moduleTarget.mkdirs();
-				File includesFile = new File(moduleTarget, "selected-tests-surefire.txt");
-				SmartTestFilter.writeIncludesFile(output, includesFile, classLevelSelection);
-
-				if (includesFile.exists()) module.getProperties().setProperty("surefire.includesFile",
-						includesFile.getAbsolutePath());
-				else module.getProperties().remove("surefire.includesFile");
-				modulesWritten++;
-			}
-			catch (IOException e)
-			{
-				getLog().warn("[SmartTestPicker] Failed to write includes file for "
-						+ module.getArtifactId() + ": " + e.getMessage());
-			}
-		}
-
-		getLog().info("[SmartTestPicker] Selected tests written to root + "
-				+ modulesWritten + " module includes files");
 	}
 
 	/** Returns the reactor root project, falling back to the current project if none is marked as execution root. */

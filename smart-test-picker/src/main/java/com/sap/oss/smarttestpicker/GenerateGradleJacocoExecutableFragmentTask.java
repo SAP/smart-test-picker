@@ -113,12 +113,12 @@ public abstract class GenerateGradleJacocoExecutableFragmentTask extends Default
 				}
 				if ("EMPTY".equals(state)) mapped.put(executable, new TestCoverage(Set.of(), Set.of(), outcome, CollectionStatus.COLLECTED_EMPTY));
 				else if ("COVERED".equals(state)) {
-					var coverage = mapper.readSchemaV2Coverage(new File(reportsDir, base + ".xml"));
+					var coverage = mapper.readJacocoCoverage(new File(reportsDir, base + ".xml"));
 					mapped.put(executable, new TestCoverage(coverage.coveredClasses(), coverage.coveredMethods(), outcome,
 							coverage.coveredClasses().isEmpty() ? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE));
 				} else { complete = false; unmapped.add(new ExecutableUnmappedTest(executable, UnmappedReason.COLLECTION_FAILED)); }
 			}
-			ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_V3,
+			ExecutableCoverageFragment fragment = new ExecutableCoverageFragment(CoverageMapContract.SCHEMA_VERSION,
 					new CoverageMapRevision(revision), new ShardId(shardId), mapped, unmapped, setupScopes(mapper, assigned, target), complete);
 			output.getParentFile().mkdirs();
 			Files.write(output.toPath(), new ExecutableCoverageFragmentCodec().serialize(fragment));
@@ -158,7 +158,7 @@ public abstract class GenerateGradleJacocoExecutableFragmentTask extends Default
 				if (!containers.add(container)) throw new IllegalArgumentException("duplicate setup container: " + container);
 				String state = Files.readString(new File(reportsDir, base + ".status").toPath(), StandardCharsets.UTF_8).trim();
 				Set<String> classes;
-				if (state.equals("COVERED")) classes = mapper.readSchemaV2Coverage(new File(reportsDir, base + ".xml")).coveredClasses();
+				if (state.equals("COVERED")) classes = mapper.readJacocoCoverage(new File(reportsDir, base + ".xml")).coveredClasses();
 				else if (state.equals("EMPTY")) classes = Set.of();
 				else throw new IllegalArgumentException("unsafe setup report status " + state);
 				if (!classes.isEmpty()) scopes.add(new SetupScope("junit-container:" + container,

@@ -42,7 +42,7 @@ class GradleJacocoParityFunctionalTest {
 
     @Test void asmPreservesItsFragmentAndProjectJacocoResults() throws Exception {
         Path root = fixture("coexist", "ASM", false, "");
-        run(root, false, "test", "jacocoTestReport", "-Dfixture.mapping=false", "--rerun-tasks");
+        run(root, false, "test", "jacocoTestReport", "--rerun-tasks");
         var expectedReport = counters(root.resolve("build/reports/jacoco/test/jacocoTestReport.xml"));
         var expectedExec = execution(root.resolve("build/project.exec"), root.resolve("build/classes/java/main"));
         run(root, false, MAPPING, "-Dfixture.jacoco=false");
@@ -123,7 +123,7 @@ class GradleJacocoParityFunctionalTest {
                     && line.toLowerCase(Locale.ROOT).contains("skip") && line.contains("STP")), result.getOutput());
         }
         assertFalse(Files.exists(root.resolve("build/reports/jacoco/test/jacocoTestReport.xml")));
-        var ordinary = run(root, false, "test", "jacocoTestReport", "jacocoTestCoverageVerification", "-Dfixture.mapping=false", "--rerun-tasks");
+        var ordinary = run(root, false, "test", "jacocoTestReport", "jacocoTestCoverageVerification", "--rerun-tasks");
         assertEquals(TaskOutcome.SUCCESS, ordinary.task(":jacocoTestReport").getOutcome());
         assertEquals(TaskOutcome.SUCCESS, ordinary.task(":jacocoTestCoverageVerification").getOutcome());
         assertTrue(Files.isRegularFile(root.resolve("build/project.exec")));
@@ -169,7 +169,7 @@ class GradleJacocoParityFunctionalTest {
             apply plugin: 'com.sap.oss.smart-test-picker'
             dependencies { stpAgent files('%s'); stpJacocoCollector files('%s') }
             smartTestPicker {
-              runtimeSchemaVersion = System.getProperty('fixture.mapping', 'true') == 'true' ? 3 : 2
+              runtimeSchemaVersion = 3
               coverageCollector = '%s'
               revision = providers.fileContents(layout.projectDirectory.file('revision.txt')).asText.map { it.trim() }
               shardId = 'local'; executableAssignmentFile = 'assignment.json'; mappingTestTasks = [':test']

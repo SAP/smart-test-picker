@@ -15,7 +15,8 @@ assignment, including setup scopes. It does not discover tests or produce shard 
 CLI, Maven and Gradle explicit PR selection share the native executable selector. Target identity
 is retained through the decision and execution filters: a namesake in another module or Test task
 is not selected implicitly. New executable occurrences are mandatory even when their logical
-name already exists. The logical selected-tests list is a compatibility view only.
+name already exists. The logical selected-tests list is reporting only. Selection requires a published map and all frozen
+revisions; the former local/worktree selection mode has been removed.
 Native v3 selection includes all current direct and nested tests in a changed Java test source's
 binary family, including siblings and arbitrary nesting depth. This file-level rule does not
 require a production coverage edge or a direct test on the outer class. Shared sources select
@@ -25,7 +26,7 @@ Native Gradle `selectTests` and `smartTest` run as separate invocations with str
 caching. Selection reads current file inputs; execution validates the frozen head and effective
 target membership again. Configuration-cache hits do not bypass those checks.
 
-ASM is the schema-v3 default on both tools; Maven schema-v1/v2 defaults to JaCoCo. Both prepared ASM paths derive their
+Only coverage schema 3 is supported, with ASM as the default on both tools. Both prepared ASM paths derive their
 production scope, enforce code-source boundaries, and reject zero instrumentation. An otherwise
 valid completed ASM fragment can absorb unreported assigned identities as `COLLECTION_FAILED`
 with an audit. Those tests are mandatory while present at head. Missing whole shards still prevent
