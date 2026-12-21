@@ -59,12 +59,14 @@ tasks.named('jar') {
 }
 
 def generatedVersionResources = layout.buildDirectory.dir('generated-resources/plugin-version')
+def pluginVersion = project.version.toString()
 tasks.register('writePluginVersion') {
+    inputs.property('pluginVersion', pluginVersion)
     outputs.file(generatedVersionResources.map { it.file('META-INF/smart-test-picker/plugin-version.txt') })
     doLast {
         def output = generatedVersionResources.get().file('META-INF/smart-test-picker/plugin-version.txt').asFile
         output.parentFile.mkdirs()
-        output.text = project.version.toString() + '\n'
+        output.text = pluginVersion + '\n'
     }
 }
 sourceSets.main.output.dir(generatedVersionResources, builtBy: tasks.named('writePluginVersion'))
