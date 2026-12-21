@@ -1,7 +1,7 @@
 # Current compatibility contracts
 
 Artifact versions and wire versions are independent. All STP-owned modules currently use
-`0.3.0-SNAPSHOT`.
+`0.3.0`.
 
 | Contract | Version | Current use |
 | --- | ---: | --- |

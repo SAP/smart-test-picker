@@ -1,8 +1,9 @@
 # STP artifact versioning
 
 All modules in this Gradle build use the STP release version declared once as
-`stpVersion` in the root `gradle.properties`. The current development version is
-`0.3.0-SNAPSHOT`. Publication POMs and project dependencies derive from that value.
+`stpVersion` in the root `gradle.properties`. The current release candidate version is
+`0.3.0`. Publication POMs and project dependencies derive from that value; this does not imply
+that the artifacts have been published to a public registry.
 When changing it, update current documentation snippets in the same change and run
 `./gradlew verifyStpVersionConsistency`. The check also extracts STP coordinates
 and versioned commands from current tracked Markdown; historical records under

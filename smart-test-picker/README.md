@@ -44,7 +44,7 @@ Maps with correct nested identities need no migration or recollection.
 
 ```groovy
 plugins {
-    id 'com.sap.oss.smart-test-picker' version '0.3.0-SNAPSHOT'
+    id 'com.sap.oss.smart-test-picker' version '0.3.0'
 }
 ```
 

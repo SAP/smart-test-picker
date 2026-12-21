@@ -11,9 +11,9 @@ No Python, signing key, Portal account or externally published STP release is ne
 ## Prepare local artifacts and two clean consumers
 
 Start in the STP source checkout. These commands stage **local** artifacts; they do not upload them.
-`0.3.0-SNAPSHOT` is the development version, not a promise of availability on Maven Central or the
+`0.3.0` is the release candidate version, not a promise of availability on Maven Central or the
 Plugin Portal. A future public installation uses the published coordinates and public repositories
-instead of the example's `STP_REPOSITORY` file repository. Do not mix development artifacts with it.
+instead of the example's `STP_REPOSITORY` file repository. Do not mix artifacts from different builds.
 
 ```sh
 export STP_ROOT="$PWD"
@@ -47,7 +47,7 @@ Choose a new `DEMO` directory when repeating the rehearsal. The consumers resolv
 staged repository, not `mavenLocal()` or a TestKit plugin classpath. The Maven local dependency cache
 is also isolated, and `.mvn/maven.config` selects empty user/global settings so personal mirrors and
 profiles cannot change this example. The packaged CLI above has an `-all.jar` suffix; the artifact published under
-`com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0-SNAPSHOT` has no classifier.
+`com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0` has no classifier.
 
 The example's Maven plugin descriptor is `com.sap.oss.smart-test-picker:smart-test-picker-maven`;
 the Gradle plugin ID is `com.sap.oss.smart-test-picker`. Maven fragment finalization is bound only in

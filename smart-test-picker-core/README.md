@@ -52,7 +52,7 @@ The Gradle default remains ASM; both backends pass their selection to the test J
 ```groovy
 plugins {
     id 'jacoco'
-    id 'com.sap.oss.smart-test-picker' version '0.3.0-SNAPSHOT'
+    id 'com.sap.oss.smart-test-picker' version '0.3.0'
 }
 smartTestPicker { coverageCollector = 'JACOCO' }
 ```
@@ -65,7 +65,7 @@ Add core as a test dependency. It remains inactive during ordinary tests:
 <dependency>
     <groupId>com.sap.oss.smart-test-picker</groupId>
     <artifactId>smart-test-picker-core</artifactId>
-    <version>0.3.0-SNAPSHOT</version>
+    <version>0.3.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -94,7 +94,7 @@ For a manually configured mapping task, add core, attach JaCoCo and explicitly
 enable collection. Do not enable this on ordinary tests unless collection is intended:
 
 ```groovy
-testRuntimeOnly 'com.sap.oss.smart-test-picker:smart-test-picker-core:0.3.0-SNAPSHOT'
+testRuntimeOnly 'com.sap.oss.smart-test-picker:smart-test-picker-core:0.3.0'
 
 tasks.named('test') {
     systemProperty 'smartTestPicker.collectionEnabled', 'true'

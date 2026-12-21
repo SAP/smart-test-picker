@@ -47,8 +47,8 @@ Follow the [complete Maven, Gradle and CLI walkthrough](docs/native-v3-walkthrou
 - Actual selected execution, failure propagation, NONE and nested-test controls.
 - A subsequent full build and the CI decision contract.
 
-The walkthrough builds the current development artifacts into a local repository. It does not
-assume that `0.3.0-SNAPSHOT` is published on Maven Central or the Plugin Portal. The CLI writes a
+The walkthrough builds the 0.3.0 release candidate into a local repository. It does not
+assume that `0.3.0` is published on Maven Central or the Plugin Portal. The CLI writes a
 decision; the Maven and Gradle execution commands run the selected tests. Always inspect the
 decision status, including `FULL_SUITE`, `BASE_OUT_OF_DATE` and `ERROR`.
 

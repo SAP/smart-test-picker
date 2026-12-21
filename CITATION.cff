@@ -2,6 +2,7 @@ cff-version: 1.2.0
 title: "Smart Test Picker"
 message: "If you use this software, please cite it using these metadata."
 type: software
+version: 0.3.0
 authors:
   - family-names: "Punoševac"
     given-names: "Ljubiša"
@@ -14,13 +15,15 @@ authors:
     affiliation: "SAP SE"
 repository-code: "https://github.com/SAP/smart-test-picker"
 abstract: >
-  Smart Test Picker is a Gradle and Maven plugin that performs
-  regression test selection by mapping per-test runtime coverage
-  (collected via JaCoCo) against Git diffs to identify the minimal
-  set of tests affected by a code change.
+  Smart Test Picker supports regression test selection through Gradle,
+  Maven and a command-line interface. Native schema-v3 coverage maps retain
+  execution targets and connect tests to observed production classes and
+  methods. ASM is the default collector, with an explicit JaCoCo option.
+  Git changes drive test selection with conservative safety fallbacks.
 keywords:
   - regression-testing
   - test-selection
+  - asm
   - jacoco
   - gradle-plugin
   - junit5
