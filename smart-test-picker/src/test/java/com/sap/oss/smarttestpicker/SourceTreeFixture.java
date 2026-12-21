@@ -15,6 +15,44 @@ import java.util.List;
 final class SourceTreeFixture {
     private SourceTreeFixture() { }
 
+    static String version(Path root) throws IOException {
+        var properties = new java.util.Properties();
+        try (var input = Files.newInputStream(root.resolve("gradle.properties"))) {
+            properties.load(input);
+        }
+        return properties.getProperty("stpVersion");
+    }
+
+    /** Changes active STP coordinates in a disposable fixture, leaving historical prose alone. */
+    static void changeVersion(Path root, String version) throws IOException {
+        Path properties = root.resolve("gradle.properties");
+        Files.writeString(properties, Files.readString(properties).replaceFirst("(?m)^stpVersion=.*$",
+                java.util.regex.Matcher.quoteReplacement("stpVersion=" + version)));
+        var patterns = List.of(
+                java.util.regex.Pattern.compile("(com\\.sap\\.oss\\.smart-test-picker:[\\w.-]+:(?:jar:)?)([0-9][\\w.-]+)"),
+                java.util.regex.Pattern.compile("(id\\s+['\"]com\\.sap\\.oss\\.smart-test-picker['\"]\\s+version\\s+['\"])([0-9][\\w.-]+)"),
+                java.util.regex.Pattern.compile("(?s)(<groupId>com\\.sap\\.oss\\.smart-test-picker</groupId>\\s*<artifactId>[^<]+</artifactId>\\s*<version>)([^<]+)"),
+                java.util.regex.Pattern.compile("(smart-test-picker(?:-[a-z-]+)?-)([0-9]+\\.[0-9]+\\.[0-9]+(?:-SNAPSHOT)?)(?=(?:-all)?\\.(?:jar|zip))"),
+                java.util.regex.Pattern.compile("(?m)(^STP_VERSION=)([0-9][\\w.-]+)"));
+        try (var files = Files.walk(root)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Path relative = root.relativize(file);
+                if (relative.startsWith("docs/history") || relative.startsWith("verification")
+                        || relative.startsWith(".git") || relative.startsWith(".gradle")
+                        || java.util.stream.StreamSupport.stream(relative.spliterator(), false)
+                                .anyMatch(part -> part.toString().equals("build") || part.toString().equals("target"))) continue;
+                String name = file.getFileName().toString();
+                if (!(name.endsWith(".md") || name.endsWith(".gradle") || name.equals("pom.xml"))) continue;
+                String before = Files.readString(file);
+                String after = before;
+                for (var pattern : patterns) {
+                    after = pattern.matcher(after).replaceAll(match -> java.util.regex.Matcher.quoteReplacement(match.group(1) + version));
+                }
+                if (!after.equals(before)) Files.writeString(file, after);
+            }
+        }
+    }
+
     static void copy(Path source, Path destination) throws Exception {
         Process probe;
         try {

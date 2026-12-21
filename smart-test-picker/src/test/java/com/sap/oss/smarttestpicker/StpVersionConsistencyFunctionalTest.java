@@ -65,9 +65,14 @@ class StpVersionConsistencyFunctionalTest {
         assertFalse(Files.exists(root.resolve("python-invoked")));
     }
 
-    @Test
-    void nextVersionAllowsHistoricalProseButStillChecksInstallExamples() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void nextVersionAllowsHistoricalProseButStillChecksInstallExamples(boolean startsAtRelease) throws Exception {
         Path root = fixture();
+        if (startsAtRelease) {
+            SourceTreeFixture.changeVersion(root, SourceTreeFixture.version(root).replaceFirst("-SNAPSHOT$", ""));
+        }
+        String startingVersion = SourceTreeFixture.version(root);
         for (String name : git(root, "ls-files", "-z").split("\u0000")) {
             if (name.startsWith("docs/history/")) continue;
             if (name.endsWith(".md") || name.endsWith(".gradle") || name.endsWith(".properties")
@@ -76,6 +81,7 @@ class StpVersionConsistencyFunctionalTest {
                 Files.writeString(file, Files.readString(file).replace("0.3.0-SNAPSHOT", "0.4.0-SNAPSHOT"));
             }
         }
+        assertNotEquals(startingVersion, SourceTreeFixture.version(root), "The fixture must really change its version");
         Path readme = root.resolve("README.md");
         Files.writeString(readme, Files.readString(readme) + "\nThis capability has been available since 0.3.0\n");
         assertEquals(SUCCESS, runner(root).build().task(":verifyStpVersionConsistency").getOutcome());

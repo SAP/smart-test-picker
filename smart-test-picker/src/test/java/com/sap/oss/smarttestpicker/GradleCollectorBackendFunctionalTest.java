@@ -184,11 +184,20 @@ class GradleCollectorBackendFunctionalTest {
 	@org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
 	void ordinaryCoreConsumerRunsBothTestsWithoutCollection(boolean autodetection) throws Exception {
 		Path project = Files.createDirectories(temporary.resolve("ordinary"));
+		String version = System.getProperty("stp.test.version");
+		Path repository = Files.createDirectories(temporary.resolve("repository"));
+		String corePath = "com/sap/oss/smart-test-picker/smart-test-picker-core/" + version;
+		Path published = Path.of(System.getProperty("stp.test.maven.repository")).resolve(corePath);
+		retain(published, repository.resolve(corePath));
+		assertTrue(Files.isDirectory(repository.resolve(corePath)), "The isolated repository needs the version under test");
 		Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'ordinary-consumer'\n");
 		Files.writeString(project.resolve("build.gradle"), """
 			plugins { id 'java' }
 			repositories {
-			    maven { url = uri('%s') }
+			    exclusiveContent {
+			        forRepository { maven { url = uri('%s') } }
+			        filter { includeGroup 'com.sap.oss.smart-test-picker' }
+			    }
 			    mavenCentral()
 			}
 			dependencies {
@@ -197,12 +206,29 @@ class GradleCollectorBackendFunctionalTest {
 			    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.9.3'
 			}
 			test { useJUnitPlatform(); systemProperty 'junit.jupiter.extensions.autodetection.enabled', '%s' }
-			""".formatted(slash(new File(System.getProperty("stp.test.maven.repository"))), autodetection));
+			tasks.register('recordCoreResolution') {
+			    doLast {
+			        def artifact = configurations.testRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.find {
+			            it.moduleVersion.id.group == 'com.sap.oss.smart-test-picker' && it.name == 'smart-test-picker-core'
+			        }
+			        file('core-resolution.txt').text = artifact.moduleVersion.id.toString() + '\\n' + artifact.file.canonicalPath
+			    }
+			}
+			""".formatted(slash(repository.toFile()), autodetection));
 		Path source = Files.createDirectories(project.resolve("src/test/java/fixture"));
 		Files.copy(Path.of("../smart-test-picker-maven/src/test/fixtures/ordinary-core/src/test/java/fixture/OrdinaryTest.java"),
 				source.resolve("OrdinaryTest.java"));
 		// No plugin-under-test classpath: this is an ordinary Java consumer, not an STP task.
-		BuildResult result = GradleRunner.create().withProjectDir(project.toFile()).withArguments("test").build();
+		BuildResult result = GradleRunner.create().withProjectDir(project.toFile()).withArguments("test", "recordCoreResolution").build();
+		var resolution = Files.readAllLines(project.resolve("core-resolution.txt"));
+		assertEquals("com.sap.oss.smart-test-picker:smart-test-picker-core:" + version, resolution.get(0));
+		Path resolved = Path.of(resolution.get(1)).toRealPath();
+		assertTrue(resolved.startsWith(repository.toRealPath()), "The core artifact must come from the isolated repository: " + resolved);
+		try (var files = Files.list(published)) {
+			Path original = files.filter(path -> path.getFileName().equals(resolved.getFileName())).findFirst().orElseThrow();
+			assertEquals(-1L, Files.mismatch(original, resolved));
+		}
+		System.out.println("Ordinary consumer autodetection=" + autodetection + " resolved=" + resolution);
 		assertEquals(SUCCESS, result.task(":test").getOutcome());
 		Path xml = project.resolve("build/test-results/test/TEST-fixture.OrdinaryTest.xml");
 		var report = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.toFile());
