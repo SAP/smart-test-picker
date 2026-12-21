@@ -56,11 +56,11 @@ public final class ExplicitPrSelectorFlow
 			if (preflight.status() == RevisionPreflightStatus.FULL_SUITE)
 				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(preflight.reason()), fallbackContext);
 			var source = new FrozenRevisionChanges().explicitChanges(projectDir,
-					preflight.effectiveInterval().orElseThrow(), triggers);
-			if (source.unsafeReason() != null)
-				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(source.unsafeReason()), fallbackContext);
+					preflight.effectiveInterval().orElseThrow(), triggers, inventory.runnableTests());
 			var context = new ExecutableSelectionContext(map, new GitRevisionAccess(projectDir).resolveCommit(head),
 					inventory.runnableTests(), source.changedClasses(), source.changedPaths(), source.changedTestContainers());
+			if (source.unsafeReason() != null)
+				return ExplicitPrSelectionResult.executableSelection(SchemaTestSelector.executableFullSuite(source.unsafeReason()), context);
 			return ExplicitPrSelectionResult.executableSelection(new SchemaTestSelector().selectExecutable(context), context);
 		} catch (Exception failure) {
 			return error("Explicit PR selection failed: " + safeMessage(failure));

@@ -41,6 +41,33 @@ one changed file may select tests of unchanged nested siblings, and a separate
 top-level class with a literal `$` may also match. Exact source ownership of arbitrary
 additional top-level classes is not inferred.
 
+## Changed-input safety
+
+Native PR selection evaluates every changed path over the frozen map-to-head interval,
+including deletions and both sides of renames. A selective result is allowed only when
+each path has a supported impact rule. One unresolved path overrides both `NONE` and
+`SELECTED` with `FULL_SUITE`; its reason names the repository-relative path and category.
+Explicit full-suite triggers retain precedence. Otherwise the first unresolved path in
+lexicographic order determines the reason, and changed-path diagnostics retain the entire diff.
+Revision and inventory errors remain rejections, not permission to execute tests.
+
+Java production sources in `src/main/java/` (also Java files in `src/main/groovy/` or
+`src/main/kotlin/`), at the root or in a module, retain precise binary-family coverage
+selection. A production class with no observed coverage can legitimately select no tests.
+Each Java source in `src/test/java/` must instead have a represented runnable test family
+in the head inventory. An outer class with only nested tests qualifies; a helper without
+such a family requires full execution, even if another changed source already selects tests.
+Deleted identities are never restored to the runnable set.
+
+Production and test resources, build inputs, unsupported languages and unclassified paths
+require full execution by default, including a resource whose filename ends in `.java`.
+Custom source layouts without a supported ownership rule also require full execution;
+a generic `src/` directory alone does not establish production ownership. There is no
+extension-based ignore list. The map does not model helper-to-test or resource-to-test
+dependencies, so these changes can run more tests than their actual impact requires.
+
+## Non-execution and absorption
+
 Completed, otherwise valid ASM target fragments absorb assigned identities absent from both mapped and
 unmapped as `COLLECTION_FAILED`. Maven and Gradle use the same audit/merge rule. The audit remains on
 the rewritten target fragment (and Maven evidence), not the generic joined map. It records

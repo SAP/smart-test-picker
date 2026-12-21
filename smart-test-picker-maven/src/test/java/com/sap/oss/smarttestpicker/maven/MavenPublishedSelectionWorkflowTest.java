@@ -27,6 +27,148 @@ class MavenPublishedSelectionWorkflowTest {
     private static final ExecutableTestIdentity A = ExecutableTestIdentity.parse("maven:module-a::example.ServiceTest#works");
     private static final ExecutableTestIdentity B = ExecutableTestIdentity.parse("maven:module-b::example.ServiceTest#works");
 
+    @ParameterizedTest(name = "unresolved input workflow: {0}")
+    @ValueSource(strings = {"none", "tax", "helper", "resource", "tax-helper", "tax-resource", "passing-resource"})
+    void unresolvedInputsCannotHideFailuresInPublishedWorkflow(String scenario) throws Exception {
+        Path root = changeSafetyFixture();
+        String base = git(root, "rev-parse", "HEAD");
+        var all = Set.of(ExecutableTestIdentity.parse("maven:module-a::example.HelperTest#helper"),
+                ExecutableTestIdentity.parse("maven:module-a::example.ResourceTest#resource"),
+                ExecutableTestIdentity.parse("maven:module-b::example.TaxTest#direct"));
+        Path inventory = inventory(root, base);
+        var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
+        assertEquals(all, head.runnableTests());
+        var plan = ExecutableTestSharder.shard(new ExecutableTestInventory(new CoverageMapRevision(base), all), 1);
+        var entry = plan.assignments().entrySet().iterator().next();
+        Path pairs = Files.createDirectories(root.resolve("target/pairs"));
+        Path assignment = pairs.resolve("tests-one.json");
+        Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                1, plan.revision(), entry.getKey(), entry.getValue())));
+        var mapped = maven(root, PLUGIN + "prepare-reactor-executable-mapping", "verify", PLUGIN + "aggregate-reactor-coverage-fragment",
+                "-Dfixture.mapping=true", "-DsmartTestPicker.schemaVersion=3", "-DsmartTestPicker.testsFile=" + assignment,
+                "-DsmartTestPicker.revision=" + base, "-DsmartTestPicker.shardId=" + entry.getKey().value(),
+                "-DsmartTestPicker.fragmentOutput=" + pairs.resolve("fragment-one.json"),
+                "-DsmartTestPicker.evidenceOutput=" + root.resolve("target/evidence.json"));
+        assertEquals(0, mapped.exitCode(), mapped.output());
+        Path map = root.resolve("target/test-coverage-map.json");
+        assertCli(root, "join-fragments", "--dir", pairs.toString(), "--expected-shards", "1", "--output", map.toString());
+        var publication = new ExecutableCoverageMapCodec().read(map);
+        assertEquals(CoverageMapLifecycleState.PUBLISHED, publication.lifecycleState());
+        assertTrue(publication.completeness().isComplete());
+        assertEquals(all, publication.tests().keySet());
+        assertTrue(publication.unmapped().isEmpty());
+        assertTrue(publication.tests().values().stream().allMatch(c -> c.outcome() == TestOutcome.PASS
+                && c.collectionStatus() == CollectionStatus.COLLECTED_WITH_COVERAGE));
+        byte[] original = Files.readAllBytes(map);
+
+        if (scenario.equals("passing-resource")) {
+            write(root, "module-b/src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+            String seed = commit(root, "seed precise selection");
+            clearSafetyOutputs(root);
+            var selected = maven(root, "test-compile", PLUGIN + "smart-test", "-DsmartTestPicker.integrationRevision=" + base,
+                    "-DsmartTestPicker.prBaseRevision=" + base, "-DsmartTestPicker.prHeadRevision=" + seed);
+            assertEquals(0, selected.exitCode(), selected.output());
+            assertEquals(List.of("maven:module-b::example.TaxTest#direct"), safetyExecutions(root));
+            assertEquals("SELECTED", read(root.resolve("target/selected-tests.json")).get("status").getAsString());
+            git(root, "checkout", "--detach", base);
+        }
+        if (scenario.startsWith("tax"))
+            write(root, "module-b/src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+        boolean helper = scenario.contains("helper"), resource = scenario.contains("resource");
+        boolean failing = helper || (resource && !scenario.equals("passing-resource"));
+        String path = helper ? "module-a/src/test/java/example/Data.java" : "module-a/src/main/resources/price.txt";
+        if (helper) write(root, path, "package example; class Data { static int value() { return 2; } }\n");
+        if (resource) write(root, path, failing ? "2\n" : " 1\n");
+        git(root, "add", "."); git(root, "commit", "--allow-empty", "-qm", "independent head " + scenario);
+        String revision = git(root, "rev-parse", "HEAD");
+        clearSafetyOutputs(root);
+        var full = maven(root, "--fail-at-end", "test");
+        assertEquals(failing, full.exitCode() != 0, full.output());
+        assertEquals(all.stream().map(Object::toString).sorted().toList(), safetyExecutions(root));
+        Set<String> failures = nestedFailures(root);
+        assertEquals(failing ? Set.of("maven:module-a::example." + (helper ? "HelperTest#helper" : "ResourceTest#resource")) : Set.of(), failures);
+        if (failing) assertTrue(full.output().contains("expected: <1> but was: <2>"), full.output());
+        assertEquals(resource && failing ? "2" : "1", Files.readString(root.resolve("module-a/target/classes/price.txt")).trim());
+        assertEquals(all, new ExecutableHeadTestInventoryCodec().read(inventory(root, revision).toFile()).runnableTests());
+        Path cli = root.resolve("target/cli-selection.json");
+        assertCli(root, "select-tests", "--map", map.toString(), "--project-dir", root.toString(), "--head-inventory", inventory.toString(),
+                "--integration-revision", base, "--pr-base-revision", base, "--pr-head-revision", revision, "--output", cli.toString());
+        clearSafetyOutputs(root);
+        var selected = maven(root, "test-compile", PLUGIN + "smart-test", "-DsmartTestPicker.integrationRevision=" + base,
+                "-DsmartTestPicker.prBaseRevision=" + base, "-DsmartTestPicker.prHeadRevision=" + revision);
+        var decision = read(root.resolve("target/selected-tests.json"));
+        var executions = safetyExecutions(root);
+        System.out.println("CHANGE-SAFETY " + scenario + " fullExit=" + full.exitCode() + " selectedExit=" + selected.exitCode()
+                + " decision=" + decision + " executions=" + executions + " fullFailures=" + failures + " selectedFailures=" + nestedFailures(root));
+        assertArrayEquals(original, Files.readAllBytes(map));
+        assertEquals(resource && failing ? "2" : "1", Files.readString(root.resolve("module-a/target/classes/price.txt")).trim());
+        String expected = helper || resource ? "FULL_SUITE" : scenario.equals("tax") ? "SELECTED" : "NONE";
+        assertAll(
+                () -> assertEquals(expected, decision.get("status").getAsString()),
+                () -> assertEquals(expected, read(cli).getAsJsonObject("selectionOutput").get("status").getAsString()),
+                () -> assertEquals(failing, selected.exitCode() != 0, selected.output()),
+                () -> assertEquals(failures, nestedFailures(root)),
+                () -> { if (helper || resource) assertTrue(decision.get("reason").getAsString().contains(path), decision.toString()); },
+                () -> { if (failing) assertTrue(selected.output().contains("expected: <1> but was: <2>"), selected.output()); }
+        );
+        if (failing) {
+            assertTrue(executions.containsAll(failures));
+            assertEquals(executions.size(), new HashSet<>(executions).size());
+        } else {
+            assertEquals(scenario.equals("passing-resource") ? all.stream().map(Object::toString).sorted().toList()
+                    : scenario.equals("tax") ? List.of("maven:module-b::example.TaxTest#direct") : List.of(), executions);
+        }
+    }
+
+    private Path changeSafetyFixture() throws Exception {
+        Path root = fixture();
+        for (String module : List.of("a", "b")) {
+            Files.delete(root.resolve("module-" + module + "/src/test/java/example/ServiceTest.java"));
+            Files.delete(root.resolve("module-" + module + "/src/main/java/example/Production" + module.toUpperCase(Locale.ROOT) + ".java"));
+        }
+        write(root, "module-a/src/main/java/example/Price.java", """
+                package example;
+                class Price {
+                    static int identity(int value) { return value; }
+                    static int read() throws Exception {
+                        try (var input = Price.class.getResourceAsStream("/price.txt")) {
+                            return Integer.parseInt(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
+                        }
+                    }
+                }
+                """);
+        write(root, "module-b/src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return 1; } }\n");
+        write(root, "module-a/src/test/java/example/Data.java", "package example; class Data { static int value() { return 1; } }\n");
+        write(root, "module-a/src/main/resources/price.txt", "1\n");
+        for (String type : List.of("HelperTest", "ResourceTest", "TaxTest")) {
+            String method = type.equals("HelperTest") ? "helper" : type.equals("ResourceTest") ? "resource" : "direct";
+            String call = type.equals("HelperTest") ? "Price.identity(Data.value())" : type.equals("ResourceTest") ? "Price.read()" : "Tax.rate()";
+            write(root, "module-" + (type.equals("TaxTest") ? "b" : "a") + "/src/test/java/example/" + type + ".java",
+                    "package example; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*; class " + type + " { "
+                            + nestedMethod(type, method, "assertEquals(1, " + call + ");") + "}\n");
+        }
+        commit(root, "passing change-safety baseline");
+        return root;
+    }
+
+    private static List<String> safetyExecutions(Path root) throws Exception {
+        var result = new ArrayList<String>();
+        for (String module : List.of("a", "b")) {
+            Path marker = root.resolve("module-" + module + "/target/executed.txt");
+            if (Files.exists(marker)) for (String line : Files.readAllLines(marker)) result.add("maven:module-" + module + "::example." + line);
+        }
+        return result.stream().sorted().toList();
+    }
+
+    private static void clearSafetyOutputs(Path root) throws Exception {
+        for (String module : List.of("a", "b")) {
+            Path directory = root.resolve("module-" + module + "/target");
+            if (Files.isDirectory(directory)) try (var files = Files.walk(directory)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
+        }
+    }
+
     @ParameterizedTest(name = "nested source workflow: {0}")
     @ValueSource(strings = {"unchanged", "tax", "nested", "mixed", "setup", "deep"})
     void nestedSourceChangesExecuteExactlyThePublishedSelection(String scenario) throws Exception {

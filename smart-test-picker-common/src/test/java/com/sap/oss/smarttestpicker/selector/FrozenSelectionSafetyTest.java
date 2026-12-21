@@ -62,9 +62,10 @@ class FrozenSelectionSafetyTest {
     @Test void triggersAndChangedTestContainersRetainSafety() throws Exception {
         Path repo = repository(); String base = commit(repo);
         write(repo, "src/test/java/example/ServiceTest.java", "class ServiceTest {}\n");
-        write(repo, "config/build.yml", "changed\n"); String head = commit(repo);
+        String head = commit(repo);
         var selected = select(repo, base, head, Set.of(TEST, OVERLOAD), List.of("docs/**"));
         assertEquals(Set.of(TEST.toString(), OVERLOAD.toString()), Set.copyOf(selected.output().orElseThrow().getSelectedExecutableTests()));
+        write(repo, "config/build.yml", "changed\n"); head = commit(repo);
         for (String trigger : List.of("config/**", "[invalid")) {
             assertEquals("FULL_SUITE", select(repo, base, head, Set.of(TEST), List.of(trigger))
                     .output().orElseThrow().getStatus());

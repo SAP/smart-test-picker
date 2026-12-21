@@ -22,6 +22,9 @@ binary family, including siblings and arbitrary nesting depth. This file-level r
 require a production coverage edge or a direct test on the outer class. Shared sources select
 every runnable target occurrence; deleted identities are excluded. Production-only changes
 retain target-specific coverage and setup rules.
+Every changed path must have a supported impact rule. Unrepresented test helpers, resources,
+build inputs and other unmodelled paths require `FULL_SUITE`, even alongside a precisely
+mapped Java change. The reason identifies the path; see [changed-input safety](coverage-map-model.md#changed-input-safety).
 Native Gradle `selectTests` and `smartTest` run as separate invocations with strict configuration
 caching. Selection reads current file inputs; execution validates the frozen head and effective
 target membership again. Configuration-cache hits do not bypass those checks.

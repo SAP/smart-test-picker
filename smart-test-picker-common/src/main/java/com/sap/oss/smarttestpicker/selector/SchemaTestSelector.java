@@ -64,7 +64,7 @@ public final class SchemaTestSelector
 
 	private record OwnedContainer(com.sap.oss.smarttestpicker.coverage.model.ExecutionTarget target, String name) {}
 
-	private static boolean intersects(Set<String> coveredClasses, Set<String> changedClasses)
+	static boolean intersects(Set<String> coveredClasses, Set<String> changedClasses)
 	{
 		for (String covered : coveredClasses)
 		{
