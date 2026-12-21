@@ -8,21 +8,24 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.PathMatcher;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+
+import com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity;
 
 /** Frozen revision diff and conservative source classification, independent of coverage formats. */
 final class FrozenRevisionChanges
 {
-	SourceChanges explicitChanges(File projectDir, SelectionRevisionInterval interval, List<String> triggers)
+	SourceChanges explicitChanges(File projectDir, SelectionRevisionInterval interval, List<String> triggers,
+			Set<ExecutableTestIdentity> headTests)
 	{
 		try {
 		List<PathChange> changes = new ArrayList<>();
 		parseChanges(new GitRevisionAccess(projectDir).output("diff", "--name-status", "--find-renames",
 				interval.effectiveBaseRevision() + ".." + interval.effectiveHeadRevision()), changes);
-		return analyzePaths(changes, triggers == null ? List.of() : triggers);
+		return analyzePaths(changes, triggers == null ? List.of() : triggers, headTests);
 		} catch (RuntimeException failure) {
 			return new SourceChanges(Set.of(), Set.of(), Set.of(), "Unsafe selector analysis: " + safeMessage(failure));
 		}
@@ -31,7 +34,8 @@ final class FrozenRevisionChanges
 	record SourceChanges(Set<String> changedClasses, Set<String> changedPaths,
 			Set<String> changedTestContainers, String unsafeReason) {}
 
-	private SourceChanges analyzePaths(List<PathChange> changes, List<String> fullSuiteTriggers)
+	private SourceChanges analyzePaths(List<PathChange> changes, List<String> fullSuiteTriggers,
+			Set<ExecutableTestIdentity> headTests)
 	{
 		Set<String> changedPaths = new TreeSet<>();
 		for (PathChange change : changes) {
@@ -45,53 +49,65 @@ final class FrozenRevisionChanges
 
 		Set<String> changedClasses = new TreeSet<>();
 		Set<String> changedTestContainers = new TreeSet<>();
+		Set<String> headContainers = new TreeSet<>();
+		headTests.forEach(test -> headContainers.add(test.test().className()));
+		var unresolved = new TreeMap<String, String>();
+		for (String path : changedPaths)
+		{
+			String unsafe = classify(path, changedClasses, changedTestContainers, headContainers);
+			if (unsafe != null) unresolved.put(path, unsafe);
+		}
 		for (PathChange change : changes)
 		{
-			String unsafe = classify(change, changedClasses, changedTestContainers);
-			if (unsafe != null) return new SourceChanges(changedClasses, changedPaths, changedTestContainers, unsafe);
+			if (change.rename() && (isProduction(change.oldPath()) != isProduction(change.newPath())))
+				unresolved.putIfAbsent(change.oldPath(), "Ambiguous production rename/move: " + change.oldPath() + " -> " + change.newPath());
 		}
-		return new SourceChanges(changedClasses, changedPaths, changedTestContainers, null);
+		return new SourceChanges(changedClasses, changedPaths, changedTestContainers,
+				unresolved.isEmpty() ? null : unresolved.firstEntry().getValue());
 	}
 
-	private String classify(PathChange change, Set<String> classes, Set<String> testContainers)
+	private String classify(String path, Set<String> classes, Set<String> testContainers, Set<String> headContainers)
 	{
-		for (String path : change.paths())
+		if (isResource(path)) return "Unmodelled resource requires full suite: " + path;
+		if (isUnder(path, "src/test/java/"))
 		{
-			if (isUnder(path, "src/test/java/"))
-			{
-				String identity = sourceIdentity(path, "src/test/java/");
-				if (identity == null) return "Ambiguous test source path: " + path;
-				testContainers.add(identity);
-			}
-			else if (isProduction(path))
-			{
-				String identity = productionIdentity(path);
-				if (identity == null) return "Ambiguous production source path: " + path;
-				classes.add(identity);
-			}
+			String identity = sourceIdentity(path, "src/test/java/");
+			if (identity == null) return "Ambiguous test source path: " + path;
+			testContainers.add(identity);
+			return SchemaTestSelector.intersects(headContainers, Set.of(identity)) ? null
+					: "Unresolved test source has no inventoried test family; full suite required: " + path;
 		}
-		if (change.rename() && (isProduction(change.oldPath()) != isProduction(change.newPath())))
-			return "Ambiguous production rename/move: " + change.oldPath() + " -> " + change.newPath();
-		return null;
+		if (isProduction(path))
+		{
+			String identity = productionIdentity(path);
+			if (identity == null) return "Ambiguous production source path: " + path;
+			classes.add(identity);
+			return null;
+		}
+		String name = path.substring(path.lastIndexOf('/') + 1);
+		if (Set.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
+				"gradle.properties", "gradlew", "gradlew.bat", "mvnw", "mvnw.cmd").contains(name)
+				|| hasRoot(path, "gradle/") || hasRoot(path, ".mvn/"))
+			return "Unmodelled build input requires full suite: " + path;
+		if (path.endsWith(".kt") || path.endsWith(".groovy") || path.endsWith(".scala"))
+			return "Unsupported source requires full suite: " + path;
+		return "Unclassified input requires full suite: " + path;
 	}
 
 	private static boolean isProduction(String path)
 	{
-		if (!path.endsWith(".java")) return false;
-		if (path.contains("src/main/java/") || path.contains("src/main/groovy/") || path.contains("src/main/kotlin/")) return true;
-		int source = path.indexOf("/src/");
-		if (source < 0) return false;
-		String relative = path.substring(source + 5);
-		return !relative.startsWith("test/") && !relative.startsWith("testsrc/");
+		return !isResource(path) && (isUnder(path, "src/main/java/") || isUnder(path, "src/main/groovy/")
+				|| isUnder(path, "src/main/kotlin/"));
 	}
 	private static String productionIdentity(String path)
 	{
 		for (String marker : List.of("src/main/java/", "src/main/groovy/", "src/main/kotlin/"))
-			if (path.contains(marker)) return sourceIdentity(path, marker);
-		int source = path.indexOf("/src/");
-		return source < 0 ? null : sourceIdentity(path, "/src/");
+			if (hasRoot(path, marker)) return sourceIdentity(path, marker);
+		return null;
 	}
-	private static boolean isUnder(String path, String marker) { return path.endsWith(".java") && path.contains(marker); }
+	private static boolean hasRoot(String path, String marker) { return path.startsWith(marker) || path.contains("/" + marker); }
+	private static boolean isUnder(String path, String marker) { return path.endsWith(".java") && hasRoot(path, marker); }
+	private static boolean isResource(String path) { return path.matches("(?:.*/)?src/(?:[^/]+/)?resources/.*"); }
 	private static String sourceIdentity(String path, String marker)
 	{
 		int start = path.indexOf(marker) + marker.length();
@@ -150,7 +166,6 @@ final class FrozenRevisionChanges
 	private record PathChange(char status, String oldPath, String newPath)
 	{
 		boolean rename() { return status == 'R'; }
-		Set<String> paths() { return new LinkedHashSet<>(List.of(oldPath, newPath)); }
 	}
 
 }

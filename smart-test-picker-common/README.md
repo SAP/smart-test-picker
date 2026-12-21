@@ -94,6 +94,12 @@ not be expanded back across the inventory. Maven, Gradle and CLI delegate select
 `SchemaTestSelector`. `CentralFailurePolicy` owns the bounded `CONTINUE`, `RUN_FULL_SUITE`, and
 `FAIL_BUILD` decision; CI adapters realize that decision.
 
+The common frozen-diff policy requires every changed path to be accounted for. A Java test
+helper without a runnable head test family, a resource, a build input or another unmodelled
+path produces `FULL_SUITE` with the offending path and category. This overrides an otherwise
+empty or selective result without changing preflight rejection statuses. Supported Java
+changes retain precise executable selection; see [the selection safety rules](../docs/coverage-map-model.md#changed-input-safety).
+
 ## Remote Store and Local Cache (`store/`)
 
 `RemoteStoreClient` handles HTTP PUT/GET for pushing and pulling coverage maps to a remote store (Nexus, Artifactory, S3, etc.).

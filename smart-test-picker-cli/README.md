@@ -145,6 +145,11 @@ list is for reporting only. A new target occurrence is mandatory even when a nam
 another target; setup and unmapped selection retain their owners. Changed Java test sources include
 their complete current nested test family.
 
+If any path in the frozen map-to-head diff is unresolved, selection returns `FULL_SUITE`
+with a path-specific reason. This includes test helpers without a runnable head test family,
+resources, build inputs and unsupported or unclassified paths. A simultaneous Java change
+does not hide such an input. See [changed-input safety](../docs/coverage-map-model.md#changed-input-safety).
+
 Missing command inputs return 2. A successfully written structured result returns 0, including
 `ERROR` and `BASE_OUT_OF_DATE`; consumers must inspect status before executing anything. Output
 write failures return 1. A failed selection invalidates the previous decision. A publication failure,
