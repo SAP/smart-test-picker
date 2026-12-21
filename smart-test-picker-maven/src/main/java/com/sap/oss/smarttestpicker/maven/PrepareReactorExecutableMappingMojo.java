@@ -81,9 +81,11 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 			if (aggregateOutput != null) Files.deleteIfExists(aggregateOutput.toPath());
 			if (aggregateEvidenceOutput != null) Files.deleteIfExists(aggregateEvidenceOutput.toPath());
 			requireCoverageSchema(schemaVersion);
+			if (session == null) throw new IllegalArgumentException("Maven session is required for executable mapping preparation");
+			var userProperties = session.getUserProperties();
 			if (reactorProjects != null) for (MavenProject module : reactorProjects) {
 				String effective = module.getProperties().getProperty("smartTestPicker.schemaVersion", schemaVersion);
-				if (session != null) effective = session.getUserProperties().getProperty("smartTestPicker.schemaVersion", effective);
+				effective = userProperties.getProperty("smartTestPicker.schemaVersion", effective);
 				requireCoverageSchema(effective);
 			}
 			if (assignmentFile == null || !assignmentFile.isFile()) throw new IllegalArgumentException("STP_MAPPING_TESTS_FILE is required and must exist");
@@ -110,24 +112,24 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 							completeInventory == null ? null : completeInventory.runnableTests());
 			// Validate the entire assignment before mutating configuration or starting tests.
 			for (var entry : modules.entrySet()) {
-				var selected = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), session.getUserProperties());
+				var selected = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties);
 				// A project property or CLI override must not bypass the orchestrator's frozen collector.
 				if (expectedCollector != null && !expectedCollector.isBlank()
 						&& selected != StpCollectorSelection.parse(expectedCollector))
 					throw new IllegalArgumentException("Mapping collector mismatch: manifest=" + expectedCollector
 							+ ", effective=" + selected + ", module=" + entry.getValue().getId());
 				if (!partitioned.get(entry.getKey()).isEmpty()
-						&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), session.getUserProperties())
+						&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties)
 						== StpCollectorSelection.ASM) {
 					AsmMappingForkGuard.validate(entry.getValue(), session, executionType);
 				}
 			}
 			boolean needsAgent = modules.entrySet().stream().anyMatch(entry -> !partitioned.get(entry.getKey()).isEmpty()
-					&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), session.getUserProperties()) == StpCollectorSelection.ASM);
+					&& StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties) == StpCollectorSelection.ASM);
 			boolean asmMapping = modules.values().stream().anyMatch(module ->
-					StpMavenLifecycleParticipant.selectedMappingCollector(module, session.getUserProperties()) == StpCollectorSelection.ASM);
+					StpMavenLifecycleParticipant.selectedMappingCollector(module, userProperties) == StpCollectorSelection.ASM);
 			// Preserve an explicitly blank CLI value so it cannot silently request derivation.
-			String requestedIncludes = session.getUserProperties().getProperty("smartTestPicker.asm.includes",
+			String requestedIncludes = userProperties.getProperty("smartTestPicker.asm.includes",
 					asmIncludes == null ? project.getProperties().getProperty("smartTestPicker.asm.includes") : asmIncludes);
 			// Explicit scope is validated before compilation; derived scope needs compiled classes.
 			if (asmMapping) AsmMappingAttachment.prefixes(asmExcludes, false);
@@ -162,7 +164,7 @@ public final class PrepareReactorExecutableMappingMojo extends AbstractMojo {
 			if (scope != null) getLog().info("ASM mapping scope includes=" + scope.includes() + "; excludes=" + scope.excludes()
 					+ "; productionSources=" + scope.sources());
 			for (var entry : modules.entrySet()) {
-				var collector = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), session.getUserProperties());
+				var collector = StpMavenLifecycleParticipant.selectedMappingCollector(entry.getValue(), userProperties);
 				var backend = MavenCoverageCollectorBackend.selected(collector);
 				configure(entry.getValue(), entry.getKey(), partitioned.get(entry.getKey()), executionType, executionId, collector);
 				if (backend == MavenCoverageCollectorBackend.ASM && !partitioned.get(entry.getKey()).isEmpty()) {

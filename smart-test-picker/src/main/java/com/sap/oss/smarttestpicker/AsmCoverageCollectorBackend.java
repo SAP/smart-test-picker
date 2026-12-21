@@ -39,9 +39,8 @@ final class AsmCoverageCollectorBackend implements GradleCoverageCollectorBacken
 			deleteStale(diagnostic.get().getAsFile(), "diagnostic");
 		});
 		var revision = extension.getRevision();
-		String taskPath = test.getPath();
 		java.io.File assignment = project.getRootProject().file(extension.getExecutableAssignmentFile().get());
-		test.doLast(ignored -> GradleAsmFinalization.verify(taskPath, revision.get(), shard, executionTarget,
+		test.doLast(task -> GradleAsmFinalization.verify(task.getPath(), revision.get(), shard, executionTarget,
 				assignment, fragment.get().getAsFile(), diagnostic.get().getAsFile()));
 
 		AsmAgentArgumentProvider arguments = project.getObjects().newInstance(AsmAgentArgumentProvider.class);
