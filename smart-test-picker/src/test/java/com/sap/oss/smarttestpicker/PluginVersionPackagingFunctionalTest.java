@@ -63,9 +63,12 @@ class PluginVersionPackagingFunctionalTest {
                         .filter(path -> !path.getFileName().toString().contains("-javadoc")).findFirst().orElseThrow();
                 assertEquals(-1L, Files.mismatch(jar, published), "The published plugin must be the inspected JAR");
             }
+            System.out.println("PACKAGED " + version + ": resource, manifest, POM, module metadata and marker agree; "
+                    + "writePluginVersion=" + result.task(":smart-test-picker:writePluginVersion").getOutcome());
         }
         assertEquals(UP_TO_DATE, publish(root, next).task(":smart-test-picker:writePluginVersion").getOutcome(),
                 "An unchanged version must retain normal incremental behavior");
+        System.out.println("REPEATED " + next + ": writePluginVersion=UP_TO_DATE");
     }
 
     private BuildResult publish(Path root, String version) {
