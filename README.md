@@ -25,7 +25,7 @@ publication; equal logical test names in different targets remain separate occur
   filters in the build, not Gradle `--tests` or Maven `-Dtest`/`-Dit.test` mapping invocations.
 - Supply dependency repositories and prepare production dependencies at the same revision.
 
-Both tools default to **ASM** for schema-v3 mapping; the examples also name it explicitly.
+Both tools default to **ASM** for schema-v3 mapping; the walkthrough uses that default.
 Set `smartTestPicker.coverageCollector=JACOCO` to retain Maven's previous collector.
 Only coverage schema 3 is supported. Omitted schema options mean 3; explicit unsupported versions fail.
 ASM attaches STP's version-aligned agent automatically and derives scope from production outputs.
@@ -36,178 +36,21 @@ STP-owned file and project JaCoCo reports/checks are skipped. Run normal coverag
 A literal project-owned `-javaagent` is not rewritten and may receive partial data. ASM can coexist
 with project JaCoCo without its per-test resets. Both collectors retain cross-module production edges.
 
-## Quick start: Gradle
+## Native v3 walkthrough
 
-These examples use a single Java project with an existing JUnit Platform `test` task. For multiple
-tasks/projects see the [Gradle reference](smart-test-picker/README.md). The current development
-version is `0.3.0-SNAPSHOT`; this is not a claim that it is available from a public release registry.
-For a local source build, run `./gradlew publishToMavenLocal` in this repository and configure
-`mavenLocal()` in the consumer's plugin management and dependency repositories.
+Follow the [complete Maven, Gradle and CLI walkthrough](docs/native-v3-walkthrough.md) using the
+[same small Java/JUnit example](examples/native-v3/) in two isolated consumers. It covers:
 
-Consumer `settings.gradle`:
+- An ordinary build without mapping arguments.
+- A revision-bound inventory, public sharder assignment, real ASM collection and CLI publication.
+- A committed production change, fresh head inventory and frozen-revision selection.
+- Actual selected execution, failure propagation, NONE and nested-test controls.
+- A subsequent full build and the CI decision contract.
 
-```groovy
-pluginManagement {
-    repositories { mavenLocal(); gradlePluginPortal(); mavenCentral() }
-}
-```
-
-Add to the consumer's `build.gradle` (keep its existing JUnit dependencies):
-
-```groovy
-plugins {
-    id 'java'
-    id 'com.sap.oss.smart-test-picker' version '0.3.0-SNAPSHOT'
-}
-repositories { mavenLocal(); mavenCentral() }
-test { useJUnitPlatform() }
-smartTestPicker {
-    runtimeSchemaVersion = 3
-    mappingTestTasks = [':test']
-    coverageCollector = 'ASM'
-}
-```
-
-Generate the inventory at the checked-out revision:
-
-```sh
-REVISION="$(git rev-parse HEAD)"
-mkdir -p stp-run/shards
-./gradlew generateGradleExecutableHeadTestInventory \
-  -Dstp.revision="$REVISION"
-cp build/executable-head-test-inventory.json stp-run/head-inventory.json
-```
-
-Create the one-shard assignment using the next section, then collect and aggregate:
-
-```sh
-./gradlew generateSmartTestMapping \
-  -Dstp.revision="$REVISION" -Dstp.shardId=local \
-  -Dstp.executableAssignment=stp-run/shards/tests-local.json
-cp build/stp/executable-fragment.json stp-run/shards/fragment-local.json
-```
-
-Inventory and mapped tests always execute in v3 mapping mode, including with the configuration cache.
-Ordinary test builds retain their normal up-to-date/cache behavior.
-
-## Quick start: Maven
-
-Use a single-module JUnit Platform project for this example. Keep its existing test dependencies;
-configure Surefire with a qualified version, such as `3.5.6`. Add the STP plugin and its finalization
-binding to the consumer POM:
-
-```xml
-<plugin>
-  <groupId>com.sap.oss.smart-test-picker</groupId>
-  <artifactId>smart-test-picker-maven</artifactId>
-  <version>0.3.0-SNAPSHOT</version>
-  <executions>
-    <execution>
-      <id>stp-fragment</id>
-      <phase>verify</phase>
-      <goals><goal>generate-coverage-fragment</goal></goals>
-    </execution>
-  </executions>
-</plugin>
-```
-
-Use this binding in the mapping profile rather than normal verification if you do not want ordinary
-`verify` invocations to collect. The [Maven README](smart-test-picker-maven/README.md) covers reactors,
-execution-qualified targets and Failsafe. With the plugin installed locally as above:
-
-```sh
-STP_VERSION=0.3.0-SNAPSHOT
-STP_GOAL="com.sap.oss.smart-test-picker:smart-test-picker-maven:$STP_VERSION"
-REVISION="$(git rev-parse HEAD)"
-mkdir -p stp-run/shards
-mvn test-compile "$STP_GOAL:generate-reactor-head-test-inventory" \
-  -DsmartTestPicker.schemaVersion=3 -DsmartTestPicker.prHeadRevision="$REVISION" \
-  -DsmartTestPicker.outputFile=stp-run/head-inventory.json
-```
-
-Create the assignment below, then map and aggregate at the same revision:
-
-```sh
-mvn "$STP_GOAL:prepare-reactor-executable-mapping" verify \
-  "$STP_GOAL:aggregate-reactor-coverage-fragment" \
-  -DsmartTestPicker.schemaVersion=3 -DsmartTestPicker.coverageCollector=ASM \
-  -DsmartTestPicker.testsFile=stp-run/shards/tests-local.json \
-  -DsmartTestPicker.revision="$REVISION" -DsmartTestPicker.shardId=local \
-  -DsmartTestPicker.fragmentOutput=stp-run/shards/fragment-local.json \
-  -DsmartTestPicker.evidenceOutput=stp-run/evidence.json
-```
-
-Preparation executes the lifecycle through test-compile. A following test/verify phase runs those
-early phases again; tests run once. Plugins with early-phase side effects must tolerate repetition.
-
-## One-shard assignment
-
-An assignment contains the exact executable identities from the inventory. For one shard, copy
-the inventory's `revision` and entire `tests` array into a version-1 assignment and add
-`"shardId": "local"`. Save it as `stp-run/shards/tests-local.json`. Do not remove execution
-targets or derive test names from source text. For example, an inventory containing only
-`gradle::test::example.ServiceTest#works` produces:
-
-```json
-{
-  "version": 1,
-  "revision": "<full revision from the inventory>",
-  "shardId": "local",
-  "tests": ["gradle::test::example.ServiceTest#works"]
-}
-```
-
-Use the actual revision and identities from your inventory, including every target.
-
-For several shards, use a plan that partitions the inventory exactly and keeps a class's overloaded
-methods together. Inventory and assignment formats are distinct from the coverage schema.
-
-## Quick start: CLI join and selection
-
-The CLI is a shaded executable artifact at
-`com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0-SNAPSHOT`.
-Resolve it with your build tool, or build `:smart-test-picker-cli:shadowJar` from source.
-Set `STP_CLI` to that JAR's path. It needs no extra runtime dependency classpath.
-
-After either mapping example:
-
-```sh
-java -jar "$STP_CLI" join-fragments --dir stp-run/shards --expected-shards 1 \
-  --output stp-run/coverage-map.json.gz
-```
-
-Joining supports **multiple execution targets of the same build tool per invocation**. Different
-Gradle tasks or Maven execution targets retain their own test and setup ownership. Missing whole fragments, contradictory
-assignments and incomplete fragments reject publication; an existing output is left untouched.
-Paired-directory joining accounts assigned-but-unreported identities as `ASSIGNED_NOT_REPORTED`.
-It skips dot-prefixed files with a log entry, but rejects other stray files.
-
-For selection, keep the baseline map, check out the PR head and regenerate the appropriate inventory
-there using the same build selection. Save it as `stp-run/head-inventory.json`. Then:
-
-```sh
-INTEGRATION_REVISION="$(git rev-parse main)"
-PR_HEAD_REVISION="$(git rev-parse HEAD)"
-PR_BASE_REVISION="$(git merge-base "$INTEGRATION_REVISION" "$PR_HEAD_REVISION")"
-java -jar "$STP_CLI" select-tests --map stp-run/coverage-map.json.gz \
-  --head-inventory stp-run/head-inventory.json --project-dir . \
-  --integration-revision "$INTEGRATION_REVISION" \
-  --pr-base-revision "$PR_BASE_REVISION" --pr-head-revision "$PR_HEAD_REVISION" \
-  --output stp-run/selection.json
-```
-
-This writes a selection decision; it does not execute tests. Honor `FULL_SUITE`, `BASE_OUT_OF_DATE`
-and `ERROR` instead of treating every response as a filtered test list. A successfully written
-CLI `ERROR` response can have exit code 0; always inspect its status. Selection requires all three
-frozen revisions and a head-bound executable inventory. Staged, unstaged and untracked worktree
-changes are not selected. Missing inputs never default to HEAD. A failed selection invalidates the
-previous decision, while a failed map publication preserves the previous valid map.
-
-Native schema-v3 selection treats a changed Java test file as a whole test family: direct methods,
-siblings and deeper `@Nested` descendants are selected, even without a direct test on the outer
-class or a production coverage edge. A shared source selects each runnable execution target;
-production-only changes retain target-specific coverage. Maps with correct nested identities
-do not need recollection.
+The walkthrough builds the current development artifacts into a local repository. It does not
+assume that `0.3.0-SNAPSHOT` is published on Maven Central or the Plugin Portal. The CLI writes a
+decision; the Maven and Gradle execution commands run the selected tests. Always inspect the
+decision status, including `FULL_SUITE`, `BASE_OUT_OF_DATE` and `ERROR`.
 
 ## Safety and known limitations
 

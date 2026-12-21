@@ -2,6 +2,9 @@
 
 Maven plugin providing mojo implementations for the coverage pipeline.
 
+Start with the [native v3 walkthrough](../docs/native-v3-walkthrough.md) for a runnable example.
+Its mapping bindings are profile-only, so ordinary `mvn verify` needs no assignment or STP revision.
+
 ## Native schema-v3 selection and execution
 
 With a published schema-v3 map, `root-select-tests`, `select-tests` and `smart-test`
@@ -482,7 +485,7 @@ successful.
 
 Use `prepare-reactor-executable-mapping`, the provider lifecycle and
 `aggregate-reactor-coverage-fragment` in that order, as in the
-[root Maven quick start](../README.md#quick-start-maven). Preparation pins the exact target
+[Maven walkthrough](../docs/native-v3-walkthrough.md#maven-baseline-assignment-and-published-map). Preparation pins the exact target
 assignment and module-local output locations. The aggregator reads conventional
 `target/stp/coverage-fragment-v3<target-suffix>.json` and
 `target/stp/execution-evidence-v2<target-suffix>.json` files and atomically publishes the requested
