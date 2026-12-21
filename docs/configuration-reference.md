@@ -199,22 +199,22 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `gradle-task:prepareGradleSelection` | not applicable | Dependency of selectTests: invalidates the previous decision and checks the required frozen revisions before inventory or compilation. | 3 |
 | `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 3 (byte transport) |
 | `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 3 |
-| `gradle-task:selectTests` | not applicable | Selects tests using the coverage map and Git changes; explicit PR mode requires three frozen revisions. | 3 |
+| `gradle-task:selectTests` | not applicable | Selects executable tests using the published map and three required frozen revisions. | 3 |
 | `gradle-task:smartTest` | not applicable | Coordinates selected concrete Test targets with exact method filters from a validated native decision. Run after a separate selectTests invocation. | 3 |
 | `gradle-task:validateGradleSelectedTests` | not applicable | Checks selection revision and exact target membership before any selected Test task runs. | 3 |
 | `gradle-task:validateGradleExecutableSelection` | not applicable | Checks assignment narrowing against the original effective Test selections before execution. | 3 |
-| `gradle:baseBranch` | main | The base branch used for change detection (e.g. "main", "develop"). The coverage map is generated against this branch and used as the diff baseline. | 3; legacy where applicable |
+| `gradle:baseBranch` | main | Branch name for independent legacy generation and remote storage. Native selection uses the required frozen revisions, not this property. | legacy; 3 (byte transport) |
 | `gradle:classLevelSelection` | false | Retained for independent legacy reporting; native executable selection never widens the decision. | legacy |
 | `gradle:coverageCollector` | ASM | Accepts ASM or JACOCO, case-insensitively. | 3; legacy where applicable |
 | `gradle:coverageExcludes` | empty | Additional ASM package prefixes to exclude. | 3; legacy where applicable |
 | `gradle:coverageIncludes` | empty; schema-v3 mapping derives prefixes from production code sources | ASM package-prefix override. | 3; legacy where applicable |
 | `gradle:executableAssignmentFile` | stp.executableAssignment, otherwise unset | Schema-v3 executable shard assignment. | 3 |
 | `gradle:fullSuiteTriggers` | empty (disabled) | Glob patterns for files that trigger a full test suite when changed. Use this for non-Java files that affect runtime behavior but are invisible to JaCoCo coverage (e.g. XML data models, Spring configuration, data files). Patterns are matched against git diff file paths relative to the project root. Standard glob syntax is supported (e.g. **\/*-items.xml, *\/spring*.xml). When any changed file matches a trigger pattern, the plugin outputs FULL_SUITE and all tests are run. This is the safety-first approach: when configuration files change, run everything. | 3; legacy where applicable |
-| `gradle:integrationRevision` | unset | Frozen integration commit; setting any explicit revision requires all three. | 3; legacy where applicable |
+| `gradle:integrationRevision` | unset | Required frozen integration commit for native selection. | 3 |
 | `gradle:mappingTestTasks` | stp.mappingTestTasks, or an empty list | Fully-qualified Test-task paths in the mapping scope. | 3 |
-| `gradle:maxCommitDistance` | 500 | Maximum number of commits between the coverage map's commitId and HEAD. If the distance exceeds this threshold, the mapping is considered stale and the full test suite is run instead. | 3; legacy where applicable |
-| `gradle:prBaseRevision` | unset | Frozen PR base commit. | 3; legacy where applicable |
-| `gradle:prHeadRevision` | unset | Frozen PR head commit and provenance for newly generated head inventory. | 3; legacy where applicable |
+| `gradle:maxCommitDistance` | 500 | Maximum number of commits between the coverage map revision and the frozen PR head. Exceeding it requests the full suite. | 3 |
+| `gradle:prBaseRevision` | unset | Required frozen PR base commit for native selection. | 3 |
+| `gradle:prHeadRevision` | unset | Required frozen PR head commit and provenance for generated head inventory. | 3 |
 | `gradle:remoteStore` | an unconfigured storage extension, with publishing disabled | Remote map storage settings. | 3; legacy where applicable |
 | `gradle:remoteStore.credentials` | credentials with username and password unset | HTTP Basic Auth credentials for the remote store. | 3; legacy where applicable |
 | `gradle:remoteStore.credentials.password` | unset. Do not store credentials in project source | HTTP Basic Auth password. | 3; legacy where applicable |

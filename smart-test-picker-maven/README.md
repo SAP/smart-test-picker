@@ -376,7 +376,7 @@ Common parameters across mojos:
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `baseBranch` | `main` | Git branch used as diff baseline |
+| `baseBranch` | `main` | Legacy generation and remote storage; native selection uses frozen revisions |
 | `maxCommitDistance` | `500` | Maximum commits before map is stale |
 | `coverageMapFile` | `${project.build.directory}/test-coverage-map.json` | Coverage map path |
 | `selectedTestsFile` | `${project.build.directory}/selected-tests.json` | Selection output path |

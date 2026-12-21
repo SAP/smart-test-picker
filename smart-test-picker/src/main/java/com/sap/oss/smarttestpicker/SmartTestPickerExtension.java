@@ -78,15 +78,15 @@ public abstract class SmartTestPickerExtension
 	public abstract ListProperty<String> getCoverageExcludes();
 
 	/**
-	 * The base branch used for change detection (e.g. "main", "develop").
-	 * The coverage map is generated against this branch and used as the diff baseline.
+	 * Branch name for independent legacy generation and remote storage (e.g. "main").
+	 * Native executable selection uses the required frozen revisions, not this property.
 	 *
 	 * @return the base branch property (default: "main")
 	 */
 	public abstract Property<String> getBaseBranch();
 
 	/**
-	 * Maximum number of commits between the coverage map's commitId and HEAD.
+	 * Maximum number of commits between the coverage map revision and the frozen PR head.
 	 * If the distance exceeds this threshold, the mapping is considered stale
 	 * and the full test suite is run instead.
 	 *
@@ -94,13 +94,13 @@ public abstract class SmartTestPickerExtension
 	 */
 	public abstract Property<Integer> getMaxCommitDistance();
 
-	/** Frozen integration commit; setting any explicit revision requires all three. Default: unset. */
+	/** Required frozen integration commit for native selection. Default: unset. */
 	public abstract Property<String> getIntegrationRevision();
 
-	/** Frozen PR base commit. Default: unset. */
+	/** Required frozen PR base commit for native selection. Default: unset. */
 	public abstract Property<String> getPrBaseRevision();
 
-	/** Frozen PR head commit and provenance for newly generated head inventory. Default: unset. */
+	/** Required frozen PR head commit and provenance for generated head inventory. Default: unset. */
 	public abstract Property<String> getPrHeadRevision();
 
 	/**

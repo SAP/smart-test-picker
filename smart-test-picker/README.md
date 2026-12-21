@@ -56,9 +56,9 @@ smartTestPicker {
     shardId = 'ci-shard-1'          // optional; default: gradle:<mapping task path>
     coverageIncludes = ['com.acme.'] // optional instrumentation package prefixes
     coverageExcludes = ['com.acme.generated.']
-    baseBranch = 'main'              // Git branch used as diff baseline (default: 'main')
+    baseBranch = 'main'              // Legacy generation/remote storage, not the selection baseline
     maxCommitDistance = 500           // Max commits before map is considered stale (default: 500)
-    classLevelSelection = false      // Enable class-level expansion in report (default: false)
+    classLevelSelection = false      // Independent legacy reporting only (default: false)
     fullSuiteTriggers = [            // Glob patterns that force full suite when matched
         'build.gradle',
         'gradle.properties',
