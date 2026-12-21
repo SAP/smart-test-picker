@@ -104,6 +104,7 @@ class UnresolvedChangesSelectionTest {
     })
     void bothRenameSidesRemainVisibleAndUnsafe(String from, String to) throws Exception {
         initialize();
+        Files.deleteIfExists(root.resolve(to));
         write(from, "original bytes retained by rename\n");
         base = commit();
         publish(TESTS);
