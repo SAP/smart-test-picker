@@ -26,6 +26,142 @@ class GradlePublishedWorkflowFunctionalTest {
     private int invocation;
     private static final Set<String> BOTH = Set.of("a", "b");
 
+    @ParameterizedTest(name = "unresolved input workflow: {0}")
+    @ValueSource(strings = {"none", "tax", "helper", "resource", "tax-helper", "tax-resource", "passing-resource"})
+    void unresolvedInputsCannotHideFailuresInPublishedWorkflow(String scenario) throws Exception {
+        changeSafetyFixture();
+        base = git("rev-parse", "HEAD");
+        var all = Set.of("gradle::test::example.HelperTest#helper", "gradle::test::example.ResourceTest#resource",
+                "gradle::test::example.TaxTest#direct");
+        assertEquals(0, safetyGradle("generateGradleExecutableHeadTestInventory", "-Dstp.revision=" + base).exit());
+        Path inventory = root.resolve("build/executable-head-test-inventory.json");
+        var head = new ExecutableHeadTestInventoryCodec().read(inventory.toFile());
+        assertEquals(all, strings(head.runnableTests()));
+        var plan = ExecutableTestSharder.shard(new ExecutableTestInventory(new CoverageMapRevision(base), head.runnableTests()), 1);
+        var entry = plan.assignments().entrySet().iterator().next();
+        Path pairs = Files.createDirectories(evidence.resolve("pairs"));
+        Path assignment = pairs.resolve("tests-one.json");
+        Files.write(assignment, new ExecutableShardAssignmentCodec().serialize(new ExecutableShardAssignment(
+                1, plan.revision(), entry.getKey(), entry.getValue())));
+        var mapping = safetyGradle("generateSmartTestMapping", "-Dstp.revision=" + base,
+                "-Dstp.shardId=" + entry.getKey().value(), "-Dstp.executableAssignment=" + assignment);
+        assertEquals(0, mapping.exit(), mapping.output());
+        Files.copy(root.resolve("build/stp/executable-fragment.json"), pairs.resolve("fragment-one.json"));
+        Path map = evidence.resolve("published.json.gz");
+        cli("join-fragments", "--dir", pairs.toString(), "--expected-shards", "1", "--output", map.toString());
+        var publication = new ExecutableCoverageMapCodec().read(map);
+        assertEquals(CoverageMapLifecycleState.PUBLISHED, publication.lifecycleState());
+        assertTrue(publication.completeness().isComplete());
+        assertEquals(all, strings(publication.tests().keySet()));
+        assertTrue(publication.unmapped().isEmpty());
+        assertTrue(publication.tests().values().stream().allMatch(c -> c.outcome() == TestOutcome.PASS
+                && c.collectionStatus() == CollectionStatus.COLLECTED_WITH_COVERAGE));
+        byte[] original = Files.readAllBytes(map);
+
+        if (scenario.equals("passing-resource")) {
+            write("src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+            git("add", "."); git("commit", "-qm", "seed precise selection");
+            String seed = git("rev-parse", "HEAD");
+            assertEquals(0, safetyGradle("selectTests", "-Dfixture.base=" + base, "-Dfixture.head=" + seed, "-Dfixture.map=" + map).exit());
+            Files.deleteIfExists(root.resolve("build/executed.txt")); clearNestedReports();
+            var execution = safetyGradle("smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + seed, "-Dfixture.map=" + map);
+            assertEquals(0, execution.exit(), execution.output());
+            assertEquals(List.of("gradle::test::example.TaxTest#direct"), nestedExecutions());
+            git("checkout", "--detach", base);
+        }
+        if (scenario.startsWith("tax"))
+            write("src/main/java/example/Tax.java", "package example; class Tax { static int rate() { return Math.abs(-1); } }\n");
+        boolean helper = scenario.contains("helper"), resource = scenario.contains("resource");
+        boolean failing = helper || (resource && !scenario.equals("passing-resource"));
+        String path = helper ? "src/test/java/example/Data.java" : "src/main/resources/price.txt";
+        if (helper) write(path, "package example; class Data { static int value() { return 2; } }\n");
+        if (resource) write(path, failing ? "2\n" : " 1\n");
+        git("add", "."); git("commit", "--allow-empty", "-qm", "independent head " + scenario);
+        String revision = git("rev-parse", "HEAD");
+        Files.deleteIfExists(root.resolve("build/executed.txt")); clearNestedReports();
+        var full = safetyGradle("test");
+        assertEquals(failing, full.exit() != 0, full.output());
+        assertEquals(all.stream().sorted().toList(), nestedExecutions());
+        Set<String> failures = nestedFailures();
+        assertEquals(failing ? Set.of("gradle::test::example." + (helper ? "HelperTest#helper" : "ResourceTest#resource")) : Set.of(), failures);
+        assertEquals(resource && failing ? "2" : "1", Files.readString(root.resolve("build/resources/main/price.txt")).trim());
+        if (failing) assertTrue(Files.readString(root.resolve("build/test-results/test/TEST-example."
+                + (helper ? "HelperTest" : "ResourceTest") + ".xml")).contains("expected: &lt;1&gt; but was: &lt;2&gt;"));
+
+        var selection = safetyGradle("selectTests", "-Dfixture.base=" + base, "-Dfixture.head=" + revision, "-Dfixture.map=" + map);
+        assertEquals(0, selection.exit(), selection.output());
+        assertEquals(all, strings(new ExecutableHeadTestInventoryCodec().read(inventory.toFile()).runnableTests()));
+        Path cliResult = evidence.resolve("cli-selection.json");
+        cli("select-tests", "--map", map.toString(), "--project-dir", root.toString(), "--head-inventory", inventory.toString(),
+                "--integration-revision", base, "--pr-base-revision", base, "--pr-head-revision", revision, "--output", cliResult.toString());
+        Files.deleteIfExists(root.resolve("build/executed.txt")); clearNestedReports();
+        var execution = safetyGradle("smartTest", "-Dfixture.base=" + base, "-Dfixture.head=" + revision, "-Dfixture.map=" + map);
+        var decision = JsonParser.parseString(Files.readString(root.resolve("build/selected-tests.json"))).getAsJsonObject();
+        var executions = nestedExecutions();
+        System.out.println("CHANGE-SAFETY " + scenario + " fullExit=" + full.exit() + " selectedExit=" + execution.exit()
+                + " decision=" + decision + " executions=" + executions + " fullFailures=" + failures + " selectedFailures=" + nestedFailures());
+        assertArrayEquals(original, Files.readAllBytes(map));
+        assertEquals(resource && failing ? "2" : "1", Files.readString(root.resolve("build/resources/main/price.txt")).trim());
+        String expected = helper || resource ? "FULL_SUITE" : scenario.equals("tax") ? "SELECTED" : "NONE";
+        assertAll(
+                () -> assertEquals(expected, decision.get("status").getAsString()),
+                () -> assertEquals(expected, JsonParser.parseString(Files.readString(cliResult)).getAsJsonObject()
+                        .getAsJsonObject("selectionOutput").get("status").getAsString()),
+                () -> assertEquals(failing, execution.exit() != 0, execution.output()),
+                () -> assertEquals(failures, nestedFailures()),
+                () -> { if (helper || resource) assertTrue(decision.get("reason").getAsString().contains(path), decision.toString()); }
+        );
+        assertEquals(helper || resource ? all.stream().sorted().toList() : scenario.equals("tax")
+                ? List.of("gradle::test::example.TaxTest#direct") : List.of(), executions);
+        if (failing) assertTrue(Files.readString(root.resolve("build/test-results/test/TEST-example."
+                + (helper ? "HelperTest" : "ResourceTest") + ".xml")).contains("expected: &lt;1&gt; but was: &lt;2&gt;"));
+    }
+
+    private void changeSafetyFixture() throws Exception {
+        nestedFixture("unchanged");
+        for (String file : List.of("src/main/java/example/Other.java", "src/main/java/example/Unrelated.java",
+                "src/test/java/example/OuterTest.java", "src/test/java/example/UnrelatedTest.java")) Files.delete(root.resolve(file));
+        write("settings.gradle", "pluginManagement { repositories { maven { url = uri('"
+                + Path.of(System.getProperty("stp.test.maven.repository")).toUri() + "') }; mavenCentral() } }\nrootProject.name='change-safety'\n");
+        Path build = root.resolve("build.gradle");
+        Files.writeString(build, Files.readString(build).replace("id 'com.sap.oss.smart-test-picker'",
+                "id 'com.sap.oss.smart-test-picker' version '" + System.getProperty("stp.test.version") + "'"));
+        write("src/main/java/example/Price.java", """
+                package example;
+                class Price {
+                    static int identity(int value) { return value; }
+                    static int read() throws Exception {
+                        try (var input = Price.class.getResourceAsStream("/price.txt")) {
+                            return Integer.parseInt(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
+                        }
+                    }
+                }
+                """);
+        write("src/test/java/example/Data.java", "package example; class Data { static int value() { return 1; } }\n");
+        write("src/main/resources/price.txt", "1\n");
+        for (String type : List.of("HelperTest", "ResourceTest")) {
+            String method = type.equals("HelperTest") ? "helper" : "resource";
+            String call = type.equals("HelperTest") ? "Price.identity(Data.value())" : "Price.read()";
+            write("src/test/java/example/" + type + ".java",
+                    "package example; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*; class " + type + " { "
+                            + nestedMethod(type, method, "assertEquals(1, " + call + ");") + "}\n");
+        }
+        git("add", "."); git("commit", "-qm", "passing change-safety baseline");
+    }
+
+    private record SafetyProcess(int exit, String output) {}
+
+    private SafetyProcess safetyGradle(String... args) throws Exception {
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("stp.test.source.root"), "gradlew").toString(),
+                "--console=plain", "--no-configuration-cache", "--no-build-cache", "--rerun-tasks"));
+        command.addAll(List.of(args));
+        var process = new ProcessBuilder(command).directory(root.toFile()).redirectErrorStream(true).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int exit = process.waitFor();
+        Files.writeString(evidence.resolve("process-" + (++invocation) + ".log"), command + "\nexit=" + exit + "\n" + output);
+        return new SafetyProcess(exit, output);
+    }
+
     @ParameterizedTest(name = "nested source workflow: {0}")
     @ValueSource(strings = {"unchanged", "tax", "nested", "mixed", "setup", "deep"})
     void nestedSourceChangesExecuteExactlyThePublishedSelection(String scenario) throws Exception {

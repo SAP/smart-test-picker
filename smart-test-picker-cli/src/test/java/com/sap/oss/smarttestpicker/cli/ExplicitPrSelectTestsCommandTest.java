@@ -59,6 +59,33 @@ class ExplicitPrSelectTestsCommandTest
 	@TempDir Path temporary;
 
 	@ParameterizedTest
+	@CsvSource({
+			"src/test/java/example/Data.java, test source",
+			"module/src/test/java/example/DataTest.java, test source",
+			"src/main/resources/price.txt, resource",
+			"module/src/main/resources/price.txt, resource",
+			"src/test/resources/input.txt, resource",
+			"module/src/test/resources/Fake.java, resource",
+			"pom.xml, build",
+			"build.gradle, build",
+			"src/main/kotlin/example/Price.kt, source",
+			"custom/input.dat, input"
+	})
+	void unresolvedInputProducesAnActionableStructuredFullSuite(String path, String category) throws Exception {
+		Repo repo = repo(); String base = repo.head();
+		repo.commitFile("src/main/java/com/example/Service.java", "class Service { int changed; }", "production change");
+		repo.commitFile(path, "unaccounted input", "input change");
+		String head = repo.head();
+		JsonObject result = execute(repo, base, base, base, head, head, 20, List.of(), false);
+		assertEquals("FULL_SUITE", status(result));
+		String reason = result.get("reason").getAsString();
+		assertTrue(reason.contains(path), reason);
+		assertTrue(reason.toLowerCase(java.util.Locale.ROOT).contains(category), reason);
+		assertEquals(reason, result.getAsJsonObject("selectionOutput").get("reason").getAsString());
+		assertTrue(strings(result.getAsJsonObject("selectionOutput"), "selectedExecutableTests").isEmpty());
+	}
+
+	@ParameterizedTest
 	@org.junit.jupiter.params.provider.ValueSource(strings = {"all-revisions", "--integration-revision", "--pr-base-revision", "--pr-head-revision", "--map", "--head-inventory"})
 	void invalidInputsInvalidateThePreviousExecutableDecision(String omitted) throws Exception {
 		assertProductionSelection(false, true);
