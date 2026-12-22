@@ -5,6 +5,10 @@ stages. They are preserved for provenance, not as the current product contract. 
 of support, an unfinished item or a measurement in one of these records may have been
 superseded. Original filenames are retained.
 
+- [ASM executor identity decision, 2026-12-22](asm-executor-identity-2026-12-22.md):
+  deferred prototypes, measured application/coverage failures and portable reproductions.
+  See [current context propagation guidance](../asm-context-propagation.md) for live status.
+
 For current behavior use:
 
 - [Compatibility](../compatibility.md)

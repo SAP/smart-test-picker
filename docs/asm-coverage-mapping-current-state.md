@@ -64,6 +64,11 @@ unmapped reasons at ASM finalization are `SKIPPED`, `FAILED` and
 
 ## Setup ownership and limitations
 
+ASM submission wrappers can change task references seen by executors and factories.
+Queue removal by the original reference can fail, allowing unintended execution even
+when a complete fragment is produced. See [executor identity and open work](asm-context-propagation.md#executor-identity-and-open-work)
+before treating an identity-sensitive application's mapping as reliable evidence.
+
 Container-owned work can form a class-level setup scope rather than a requesting
 leaf's edge. Selection conservatively includes head tests in an affected container
 when a changed class intersects that scope. This is not request-specific ownership.

@@ -66,6 +66,11 @@ Both ASM finalizers absorb missing assigned identities in an otherwise valid com
 head. Absorption does not repair invalid bindings, unsafe setup evidence or incomplete fragments.
 A complete map proves accounting, not perfect causal attribution of asynchronous work.
 
+During ASM collection, an executor or task factory can receive a different task object.
+If identity checks or removal by the original reference affect your tests, run the full suite
+without the mapping agent and do not use the affected map to skip tests. See
+[executor identity limitations](docs/asm-context-propagation.md#executor-identity-and-open-work).
+
 Mapping requires supported single-JVM execution settings. In-JVM parallel tests and shared cached
 web contexts are not generally supported. JaCoCo's process-global resets do not isolate concurrent
 work. Gradle Kotlin JVM main outputs are supported; Kotlin Multiplatform scope is not. Maven provider
