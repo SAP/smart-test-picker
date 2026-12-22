@@ -195,10 +195,11 @@ class UnresolvedChangesSelectionTest {
     private void publish(Set<ExecutableTestIdentity> tests) throws Exception {
         var shard = new ShardId("one");
         var coverage = new TestCoverage(Set.of("example.Tax"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
-        var empty = new TestCoverage(Set.of(), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_EMPTY);
+        // Keep this path-classification fixture independent of mandatory empty coverage.
+        var unrelated = new TestCoverage(Set.of("example.Unrelated"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
         var complete = new ExecutableCompleteness(tests, tests, Set.of(shard), Set.of(shard), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
         new ExecutableCoverageMapCodec().write(new ExecutableCoverageMap(3, new CoverageMapRevision(base), Instant.EPOCH,
-                new GeneratorProvenance("test", null, null, "17"), Map.of(TAX, coverage, NESTED, empty), List.of(), List.of(),
+                new GeneratorProvenance("test", null, null, "17"), Map.of(TAX, coverage, NESTED, unrelated), List.of(), List.of(),
                 complete, new MapStatistics(2, 2, 0, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null), map);
     }
 
