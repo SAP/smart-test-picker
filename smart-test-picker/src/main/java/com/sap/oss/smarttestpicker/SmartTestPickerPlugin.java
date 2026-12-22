@@ -364,9 +364,16 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		java.util.List<ExecutionTarget> known = targets.stream().map(GradleExecutionTargets::forTask).toList();
 		var partitions = new GradleExecutableAssignmentRouter().partition(assignment, ext.getRevision().get(),
 				ext.getShardId().getOrElse("gradle:" + mappingTask.getPath()), known);
-		GradleCoverageCollectorBackend backend = switch (CoverageCollectorType.parse(ext.getCoverageCollector().get())) {
+		var collectorType = CoverageCollectorType.parse(ext.getCoverageCollector().get());
+		var resolvedJacocoRuntime = collectorType == CoverageCollectorType.JACOCO
+				? root.getTasks().register("resolveStpJacocoRuntime", ResolveStpJacocoRuntimeTask.class, task -> {
+					task.getRuntimeClasspath().from(stpJacocoCollector);
+					task.getOutputFile().set(root.getLayout().getBuildDirectory().file("stp/artifacts/jacoco-runtime.jar"));
+				}) : null;
+		GradleCoverageCollectorBackend backend = switch (collectorType) {
 			case ASM -> new AsmCoverageCollectorBackend(root.files(resolvedStpAgent.get().getOutputFile()));
-			case JACOCO -> new JacocoCoverageCollectorBackend(stpJacocoCollector);
+			case JACOCO -> new JacocoCoverageCollectorBackend(root.files(resolvedJacocoRuntime.flatMap(
+					ResolveStpJacocoRuntimeTask::getOutputFile)));
 		};
 		if (backend.type() == CoverageCollectorType.JACOCO) {
 			for (Project owner : root.getAllprojects()) {
@@ -380,9 +387,24 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 		var selectionCheck = root.getTasks().register("validateGradleExecutableSelection", ValidateGradleExecutableSelectionTask.class, check -> {
 			check.getAssignmentFile().set(root.file(ext.getExecutableAssignmentFile().get()));
 			check.getAggregateOutput().set(aggregateTask.getOutputFile());
-			check.getSelections().addAll(selections.values());
 		});
-		for (Test task : targets) selectionCheck.configure(check -> check.dependsOn(task.getTestClassesDirs()));
+		// Keep the all-target preflight barrier, but discover each selection under its owner's lock.
+		var ownerChecks = new java.util.LinkedHashMap<Project, TaskProvider<ValidateGradleExecutableSelectionTask>>();
+		for (Test task : targets) {
+			var ownerCheck = ownerChecks.computeIfAbsent(task.getProject(), owner -> {
+				if (owner == root) return selectionCheck;
+				var check = owner.getTasks().register("validateGradleExecutableSelection", ValidateGradleExecutableSelectionTask.class, local -> {
+					local.getAssignmentFile().set(root.file(ext.getExecutableAssignmentFile().get()));
+					local.getAggregateOutput().set(aggregateTask.getOutputFile());
+				});
+				selectionCheck.configure(barrier -> barrier.dependsOn(check));
+				return check;
+			});
+			ownerCheck.configure(check -> {
+				check.getSelections().add(selections.get(task.getPath()));
+				check.dependsOn(task.getTestClassesDirs());
+			});
+		}
 		for (Test task : targets) {
 			ExecutionTarget target = GradleExecutionTargets.forTask(task);
 			Set<com.sap.oss.smarttestpicker.coverage.model.TestIdentity> assigned = partitions.get(target);
@@ -397,7 +419,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 				var scope = GradleMappingExecution.preparation(task).scope;
 				File acceptedAggregate = aggregateTask.getOutputFile().get().getAsFile();
 				// Preserve scope rejection before discovery when production and test roots overlap.
-				selectionCheck.configure(check -> check.doFirst(ignored -> {
+				ownerChecks.get(task.getProject()).configure(check -> check.doFirst(ignored -> {
 					AsmCoverageCollectorBackend.deleteStale(acceptedAggregate, "aggregate before scope validation");
 					scope.prepareScope();
 				}));
@@ -420,7 +442,7 @@ public class SmartTestPickerPlugin implements Plugin<Project>
 				String segment = AsmCoverageCollectorBackend.safe(task.getPath());
 				File base = new File(task.getProject().getLayout().getBuildDirectory().get().getAsFile(), "stp/jacoco/" + segment + "/"
 						+ AsmCoverageCollectorBackend.safe(shard));
-				GenerateGradleJacocoExecutableFragmentTask conversion = root.getTasks().register(
+				GenerateGradleJacocoExecutableFragmentTask conversion = task.getProject().getTasks().register(
 						"generateStpJacocoExecutableFragment" + segment, GenerateGradleJacocoExecutableFragmentTask.class).get();
 				conversion.setExecDir(new File(base, "exec")); conversion.setReportsDir(new File(base, "reports"));
 				conversion.setSourceDir(new File(task.getProject().getProjectDir(), "src/main/java"));

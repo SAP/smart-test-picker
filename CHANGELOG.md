@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Gradle multi-project mapping supports project parallelism for ASM and JaCoCo without resolving
+  another project's configurations outside their owning task, including configuration-cache reuse.
 - The shaded ASM agent isolates Gson so applications using Gson 2.2.4 can publish coverage fragments
   without replacing their own Gson dependency or behavior.
 - Native Maven and Gradle selection includes every effective overload of a selected method name

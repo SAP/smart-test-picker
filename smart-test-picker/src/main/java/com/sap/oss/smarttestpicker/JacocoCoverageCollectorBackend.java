@@ -4,14 +4,14 @@ package com.sap.oss.smarttestpicker;
 
 import org.gradle.api.Project;
 import org.gradle.api.Task;
-import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.file.FileCollection;
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension;
 import org.gradle.api.tasks.testing.Test;
 
 final class JacocoCoverageCollectorBackend implements GradleCoverageCollectorBackend {
-	private final Configuration collectorRuntime;
+	private final FileCollection collectorRuntime;
 
-	JacocoCoverageCollectorBackend(Configuration collectorRuntime) {
+	JacocoCoverageCollectorBackend(FileCollection collectorRuntime) {
 		this.collectorRuntime = collectorRuntime;
 	}
 
