@@ -12,5 +12,5 @@ the source archive URL for each resolved version.
 - Gson and picocli: the Apache-2.0 text in the repository's `LICENSES` directory.
 - JAXB and activation components: their supplied LICENSE and NOTICE files are retained.
 
-ASM packages are relocated by the agent's existing shading configuration. No third-party
+ASM and Gson packages are relocated by the agent's shading configuration. No third-party
 source code is modified by this packaging step.

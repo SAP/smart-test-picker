@@ -38,6 +38,7 @@ tasks.named('shadowJar') {
     destinationDirectory = layout.buildDirectory.dir('libs')
     archiveClassifier = ''
     relocate 'org.objectweb.asm', 'com.sap.oss.smarttestpicker.internal.asm'
+    relocate 'com.google.gson', 'com.sap.oss.smarttestpicker.internal.gson'
     from(provider { project(':stp-junit-adapter').sourceSets.main.output }) {
         include 'com/sap/oss/smarttestpicker/junit/**'
         include 'META-INF/services/org.junit.platform.launcher.TestExecutionListener'
