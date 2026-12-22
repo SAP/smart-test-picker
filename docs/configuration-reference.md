@@ -192,17 +192,18 @@ the Java sources and generated Maven help descriptor by `verifyReadinessDocument
 | `gradle-task:generateGradleExecutableProjectInventory` | not applicable | Discovers effective JUnit Platform selection for this project's mapped Test tasks. | 3 |
 | `gradle-task:generateSmartReports` | not applicable | Converts legacy per-test JaCoCo execution sessions to XML. | legacy |
 | `gradle-task:generateSmartTestMapping` | not applicable | Runs configured original Test targets and their collector/aggregation dependencies. | 3 |
-| `gradle-task:generateStpJacocoExecutableFragment<segment>` | not applicable | Per-target task, created for JACOCO: converts sessions and outcomes to an executable fragment; segment is the sanitized Test task path. | 3 |
+| `gradle-task:generateStpJacocoExecutableFragment<segment>` | not applicable | Per-target task in the Test task's owning project, created for JACOCO: converts sessions and outcomes to an executable fragment; segment is the sanitized Test task path. | 3 |
 | `gradle-task:generateTestCoverageJson` | not applicable | Converts legacy per-test XML coverage into build/test-coverage-map.json. | legacy |
 | `gradle-task:generateTestReport` | not applicable | Renders the legacy coverage/selection HTML report. | legacy |
 | `gradle-task:pullCoverageMap` | not applicable | Downloads map bytes to the local cache using remoteStore configuration. | legacy, 3 (byte transport) |
 | `gradle-task:prepareGradleSelection` | not applicable | Dependency of selectTests: invalidates the previous decision and checks the required frozen revisions before inventory or compilation. | 3 |
 | `gradle-task:pushCoverageMap` | not applicable | Uploads local map bytes using remoteStore configuration; not a publication-registry task. | legacy, 3 (byte transport) |
 | `gradle-task:resolveStpAgentArtifact` | not applicable | Resolves the version-aligned shaded ASM agent; mapping wires this dependency automatically. | 3 |
+| `gradle-task:resolveStpJacocoRuntime` | not applicable | Resolves the root JaCoCo collector runtime and supplies an ordered manifest classpath to mapped Test tasks; mapping wires this dependency automatically. | 3 |
 | `gradle-task:selectTests` | not applicable | Selects executable tests using the published map and three required frozen revisions. | 3 |
 | `gradle-task:smartTest` | not applicable | Coordinates selected concrete Test targets with exact method filters from a validated native decision. Run after a separate selectTests invocation. | 3 |
 | `gradle-task:validateGradleSelectedTests` | not applicable | Checks selection revision and exact target membership before any selected Test task runs. | 3 |
-| `gradle-task:validateGradleExecutableSelection` | not applicable | Checks assignment narrowing against the original effective Test selections before execution. | 3 |
+| `gradle-task:validateGradleExecutableSelection` | not applicable | Each owning project checks assignment narrowing against its original effective Test selections; the root task waits for all checks before any mapped Test task runs. | 3 |
 | `gradle:baseBranch` | main | Branch name for independent legacy generation and remote storage. Native selection uses the required frozen revisions, not this property. | legacy; 3 (byte transport) |
 | `gradle:classLevelSelection` | false | Retained for independent legacy reporting; native executable selection never widens the decision. | legacy |
 | `gradle:coverageCollector` | ASM | Accepts ASM or JACOCO, case-insensitively. | 3; legacy where applicable |

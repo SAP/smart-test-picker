@@ -163,6 +163,14 @@ JaCoCo mapping sessions are cleared before each assigned Test execution. Ordinar
 v3 mapping retain normal test up-to-date/cache behavior. Inventory generation checks the actual
 workspace HEAD on every invocation, including when the configuration cache is reused.
 
+Multi-project mapping supports `--parallel --max-workers=2` (or more workers) with either collector,
+including configuration-cache reuse. Each project resolves its own test selection and production
+classpath; the root waits for every assignment check before any mapped Test task starts. Independent
+Test tasks can then overlap. JaCoCo runtime dependencies are resolved by a root producer task and
+passed through an ordered manifest classpath, preserving their original locations and directory
+entries. JaCoCo fragment conversion runs in the Test task's owning project. These steps do not change
+the original Test filters or the single-JVM policy for each mapped task.
+
 Schema-v3 mapping with either collector reads the effective fork settings immediately before test execution. It overrides
 `maxParallelForks` to one with an explicit log message: reducing simultaneous workers preserves a
 single JVM's output. It rejects `forkEvery > 0` because serial JVM replacement would still overwrite
