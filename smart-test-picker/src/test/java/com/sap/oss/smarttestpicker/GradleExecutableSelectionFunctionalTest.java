@@ -22,16 +22,43 @@ class GradleExecutableSelectionFunctionalTest {
     @ParameterizedTest
     @ValueSource(strings = {"a", "b", "both", "new", "unmapped", "setup", "none", "trigger", "dependency", "stale", "child-plugins", "narrow-method"})
     void executesOnlySelectedTargets(String scenario) throws Exception {
+        assertSelectionAndExecution(scenario);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"setup-empty", "empty-sibling", "empty-no-change"})
+    void executesMandatoryEmptyCoverageOnlyForProductionChanges(String scenario) throws Exception {
+        assertSelectionAndExecution(scenario);
+    }
+
+    private void assertSelectionAndExecution(String scenario) throws Exception {
         Path root = fixture();
-        if (scenario.equals("narrow-method")) {
+        boolean setupScenario = scenario.equals("setup") || scenario.equals("setup-empty");
+        boolean siblingScenario = scenario.equals("narrow-method") || scenario.equals("empty-sibling");
+        if (setupScenario || scenario.equals("empty-no-change")) {
+            for (String module : List.of("a", "b")) {
+                Path source = root.resolve("module-" + module + "/src/test/java/example/ServiceTest.java");
+                String production = "Production" + module.toUpperCase(Locale.ROOT);
+                String text = Files.readString(source).replace(
+                        "org.junit.jupiter.api.Assertions.assertEquals(1, " + production + ".value());",
+                        scenario.equals("setup") ? "Unrelated.value();" : "");
+                if (setupScenario) text = text.replace("public class ServiceTest {", "public class ServiceTest {\n"
+                        + "@org.junit.jupiter.api.BeforeAll static void setup() { org.junit.jupiter.api.Assertions.assertEquals(1, "
+                        + production + ".value()); }\n");
+                Files.writeString(source, text);
+            }
+            git(root, "add", "."); git(root, "commit", "-qm", "separate setup from per-test coverage");
+        }
+        if (siblingScenario) {
             Path source = root.resolve("module-a/src/test/java/example/ServiceTest.java");
             Files.writeString(source, Files.readString(source).replace("public class ServiceTest {", """
                     public class ServiceTest {
                         @org.junit.jupiter.api.Test void unaffected() throws Exception {
+                            %s
                             java.nio.file.Files.writeString(java.nio.file.Path.of("build/executed.txt"), "unaffected\\n",
                                 java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
                         }
-                    """));
+                    """.formatted(scenario.equals("narrow-method") ? "Unrelated.value();" : "")));
             git(root, "add", "."); git(root, "commit", "-qm", "unaffected sibling method");
         }
         if (scenario.equals("child-plugins")) {
@@ -47,17 +74,24 @@ class GradleExecutableSelectionFunctionalTest {
         var a = new ExecutableTestIdentity(new ExecutionTarget(BuildTool.GRADLE, ":module-a:test"), TEST);
         var b = new ExecutableTestIdentity(new ExecutionTarget(BuildTool.GRADLE, ":module-b:test"), TEST);
         var baseline = new TreeSet<>(scenario.equals("new") ? Set.of(a) : Set.of(a, b));
-        if (scenario.equals("narrow-method")) baseline.add(new ExecutableTestIdentity(a.target(), new TestIdentity(TEST.className(), "unaffected")));
+        var sibling = new ExecutableTestIdentity(a.target(), new TestIdentity(TEST.className(), "unaffected"));
+        if (siblingScenario) baseline.add(sibling);
         var mapped = new TreeMap<ExecutableTestIdentity, TestCoverage>();
         baseline.forEach(id -> {
-            boolean empty = scenario.equals("setup") || id.test().methodName().equals("unaffected");
-            mapped.put(id, new TestCoverage(empty ? Set.of() : Set.of(id.equals(a) ? "example.ProductionA" : "example.ProductionB"),
+            // Empty coverage is mandatory on production changes; it cannot represent known unrelated coverage.
+            boolean empty = scenario.equals("setup-empty") || scenario.equals("empty-no-change")
+                    || scenario.equals("empty-sibling") && id.equals(sibling);
+            boolean unrelated = scenario.equals("setup") || id.equals(sibling);
+            mapped.put(id, new TestCoverage(empty ? Set.of() : Set.of(unrelated ? "example.Unrelated"
+                    : id.equals(a) ? "example.ProductionA" : "example.ProductionB"),
                     Set.of(), TestOutcome.PASS, empty ? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE));
         });
         List<ExecutableUnmappedTest> unmapped = List.of();
         if (scenario.equals("unmapped")) { mapped.remove(b); unmapped = List.of(new ExecutableUnmappedTest(b, UnmappedReason.FAILED)); }
-        List<SetupScope> setup = scenario.equals("setup") ? List.of(new SetupScope("setup", SetupScopeType.CONTAINER,
-                Set.of("example.ProductionA"), Set.of(new TestContainer(TEST.className())), a.target())) : List.of();
+        List<SetupScope> setup = setupScenario ? List.of(new SetupScope("setup-a", SetupScopeType.CONTAINER,
+                Set.of("example.ProductionA"), Set.of(new TestContainer(TEST.className())), a.target()),
+                new SetupScope("setup-b", SetupScopeType.CONTAINER,
+                        Set.of("example.ProductionB"), Set.of(new TestContainer(TEST.className())), b.target())) : List.of();
         ShardId shard = new ShardId("one");
         var complete = new ExecutableCompleteness(baseline, baseline, Set.of(shard), Set.of(shard),
                 Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
@@ -65,7 +99,7 @@ class GradleExecutableSelectionFunctionalTest {
                 new GeneratorProvenance("test", "test", "test", "17"), mapped, unmapped, setup, complete,
                 new MapStatistics(baseline.size(), mapped.size(), unmapped.size(), setup.size(), 0, 0), CoverageMapLifecycleState.PUBLISHED, null);
         for (String module : List.of("a", "b")) {
-            if (scenario.equals(module) || scenario.equals("both") || Set.of("setup", "trigger", "stale", "child-plugins", "narrow-method").contains(scenario) && module.equals("a")
+            if (scenario.equals(module) || scenario.equals("both") || Set.of("setup", "setup-empty", "empty-sibling", "trigger", "stale", "child-plugins", "narrow-method").contains(scenario) && module.equals("a")
                     || scenario.equals("dependency") && module.equals("b")) {
                 Path source = root.resolve("module-" + module + "/src/main/java/example/Production" + module.toUpperCase(Locale.ROOT) + ".java");
                 Files.writeString(source, Files.readString(source).replace("return 1", "return Math.abs(-1)"));
@@ -81,6 +115,8 @@ class GradleExecutableSelectionFunctionalTest {
             case "a", "setup", "stale", "child-plugins", "narrow-method" -> Set.of(a.toString());
             case "b", "new", "unmapped", "dependency" -> Set.of(b.toString());
             case "both", "trigger" -> Set.of(a.toString(), b.toString());
+            case "setup-empty" -> Set.of(a.toString(), b.toString());
+            case "empty-sibling" -> Set.of(a.toString(), sibling.toString());
             default -> Set.of();
         };
         assertEquals(scenario.equals("trigger") ? "FULL_SUITE" : expected.isEmpty() ? "NONE" : "SELECTED", selected.get("status").getAsString());
@@ -143,6 +179,8 @@ class GradleExecutableSelectionFunctionalTest {
             String production = "Production" + module.toUpperCase(Locale.ROOT);
             write(root, "module-" + module + "/src/main/java/example/" + production + ".java",
                     "package example; public class " + production + " { public static int value() { return 1; } }");
+            write(root, "module-" + module + "/src/main/java/example/Unrelated.java",
+                    "package example; public class Unrelated { public static int value() { return 2; } }");
             write(root, "module-" + module + "/src/test/java/example/ServiceTest.java", """
                     package example;
                     public class ServiceTest {

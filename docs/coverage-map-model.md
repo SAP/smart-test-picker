@@ -24,6 +24,12 @@ overloads of each assigned class/method name. Inventory identity remains descrip
 
 `TestCoverage` stores sets of covered production classes and methods, an outcome and collection status.
 `COLLECTED_EMPTY` is an observed successful empty set; `COLLECTION_FAILED` belongs in unmapped.
+For a production-code change, every `PASS / COLLECTED_EMPTY` executable identity still present
+in the head inventory is mandatory, alongside direct and setup coverage matches. An empty trace
+does not prove independence from the change. This policy is shared by ASM and JaCoCo and retains
+the execution target and method signature; it does not change the stored coverage or map format.
+An empty diff or test-only change does not activate this rule. Other mandatory-test rules and
+`FULL_SUITE` safety fallbacks still apply.
 The model can represent a failed outcome separately from collection, but the ASM projector deliberately
 puts failed tests into unmapped `FAILED` rather than retaining their partial coverage.
 
@@ -53,7 +59,8 @@ Revision and inventory errors remain rejections, not permission to execute tests
 
 Java production sources in `src/main/java/` (also Java files in `src/main/groovy/` or
 `src/main/kotlin/`), at the root or in a module, retain precise binary-family coverage
-selection. A production class with no observed coverage can legitimately select no tests.
+selection. A production class with no observed coverage can select no tests only if no other
+mandatory rule applies, including the rule for successful empty test coverage.
 Each Java source in `src/test/java/` must instead have a represented runnable test family
 in the head inventory. An outer class with only nested tests qualifies; a helper without
 such a family requires full execution, even if another changed source already selects tests.

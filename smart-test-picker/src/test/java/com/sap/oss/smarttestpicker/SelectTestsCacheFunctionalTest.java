@@ -48,6 +48,17 @@ class SelectTestsCacheFunctionalTest {
         run(false, false, false); assertSelected(false, Set.of());
     }
 
+    @Test void emptyCoverageRemainsMandatoryAcrossCacheReuse() throws Exception {
+        fixture(); writeMap(A, true);
+        var first = run(false, false, true);
+        assertTrue(first.getOutput().contains("Configuration cache entry stored"), first.getOutput());
+        assertSelected(false, Set.of(A, B));
+        var second = run(false, false, true);
+        assertTrue(second.getOutput().contains("Reusing configuration cache"), second.getOutput());
+        assertEquals(TaskOutcome.SUCCESS, second.task(":choose").getOutcome());
+        assertSelected(false, Set.of(A, B));
+    }
+
     @Test void invalidInventoryRemovesPreviousSuccessfulDecision() throws Exception {
         fixture(); writeMap(A);
         run(false, false, false); assertSelected(false, Set.of(A));
@@ -90,6 +101,7 @@ class SelectTestsCacheFunctionalTest {
                 """);
         write(".gitignore", "**/build/\n.gradle/\ninputs/\n");
         write("src/main/java/example/Production.java", "package example; class Production { int value() { return 1; } }\n");
+        write("src/main/java/example/Unrelated.java", "package example; class Unrelated { int value() { return 2; } }\n");
         git("init", "-q"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.invalid");
         git("config", "commit.gpgsign", "false"); git("config", "tag.gpgsign", "false");
         git("add", "."); git("commit", "-qm", "base"); base = git("rev-parse", "HEAD");
@@ -99,15 +111,22 @@ class SelectTestsCacheFunctionalTest {
     }
 
     private void writeMap(ExecutableTestIdentity covered) throws Exception {
+        writeMap(covered, false);
+    }
+    private void writeMap(ExecutableTestIdentity covered, boolean emptyOther) throws Exception {
         var shard = new ShardId("one"); var ids = Set.of(A, B);
         var tests = new TreeMap<ExecutableTestIdentity, TestCoverage>();
-        for (var id : ids) tests.put(id, new TestCoverage(id.equals(covered) ? Set.of("example.Production") : Set.of(),
-                Set.of(), TestOutcome.PASS, id.equals(covered) ? CollectionStatus.COLLECTED_WITH_COVERAGE : CollectionStatus.COLLECTED_EMPTY));
+        // Cache invalidation needs a known unrelated trace, distinct from mandatory empty coverage.
+        for (var id : ids) {
+            boolean empty = emptyOther && !id.equals(covered);
+            tests.put(id, new TestCoverage(empty ? Set.of() : Set.of(id.equals(covered) ? "example.Production" : "example.Unrelated"),
+                    Set.of(), TestOutcome.PASS, empty ? CollectionStatus.COLLECTED_EMPTY : CollectionStatus.COLLECTED_WITH_COVERAGE));
+        }
         var completeness = new ExecutableCompleteness(ids, ids, Set.of(shard), Set.of(shard),
                 Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
         new ExecutableCoverageMapCodec().write(new ExecutableCoverageMap(3, new CoverageMapRevision(base), Instant.EPOCH,
                 new GeneratorProvenance("test", null, null, "17"), tests, List.of(), List.of(), completeness,
-                new MapStatistics(2, 2, 0, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null), root.resolve("inputs/map.json.gz"));
+                new MapStatistics(2, 2, 0, 0, emptyOther ? 1 : 2, 0), CoverageMapLifecycleState.PUBLISHED, null), root.resolve("inputs/map.json.gz"));
     }
     private void inventory(String revision, Set<ExecutableTestIdentity> ids) throws Exception {
         new ExecutableHeadTestInventoryCodec().write(root.resolve("inputs/inventory.json").toFile(),

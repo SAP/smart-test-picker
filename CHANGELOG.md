@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Native selection now includes successful tests with empty collected coverage for production-code
+  changes, even when other tests have direct coverage matches. The rule applies to ASM and JaCoCo;
+  empty diffs and test-only changes do not activate it.
+
 ## [0.3.0]
 
 This section describes the local release candidate. Registry publication and the release tag are

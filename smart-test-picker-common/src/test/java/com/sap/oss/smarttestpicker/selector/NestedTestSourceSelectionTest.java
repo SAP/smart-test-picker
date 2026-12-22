@@ -95,7 +95,9 @@ class NestedTestSourceSelectionTest {
         write("src/main/java/example/Other.java", "// original production\n");
         String base = commit();
         var nested = TestIdentity.parse("example.OuterTest$Inner#nested");
-        Path map = executableMap(base, Set.of(nested));
+        // Isolate direct target ownership from the mandatory empty-coverage policy.
+        Path map = executableMap(base, Set.of(nested), new TestCoverage(Set.of("example.Unrelated"),
+                Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE));
         var ids = occurrences(Set.of(nested));
         var a = ids.stream().filter(id -> id.target().targetId().equals(":a:test")).findFirst().orElseThrow();
         var flow = new ExplicitPrSelectorFlow();
@@ -115,10 +117,14 @@ class NestedTestSourceSelectionTest {
     }
 
     private Path executableMap(String revision, Set<TestIdentity> logical) throws Exception {
+        return executableMap(revision, logical, EMPTY);
+    }
+
+    private Path executableMap(String revision, Set<TestIdentity> logical, TestCoverage otherTarget) throws Exception {
         var ids = occurrences(logical);
         var tests = new TreeMap<ExecutableTestIdentity, TestCoverage>();
         var edge = new TestCoverage(Set.of("example.Other"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE);
-        ids.forEach(id -> tests.put(id, id.target().targetId().equals(":a:test") ? edge : EMPTY));
+        ids.forEach(id -> tests.put(id, id.target().targetId().equals(":a:test") ? edge : otherTarget));
         var complete = new ExecutableCompleteness(ids, ids, Set.of(SHARD), Set.of(SHARD), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
         var map = new ExecutableCoverageMap(3, new CoverageMapRevision(revision), Instant.EPOCH, GENERATOR, tests, List.of(),
                 List.of(), complete, new MapStatistics(ids.size(), ids.size(), 0, 0, logical.size(), 0), CoverageMapLifecycleState.PUBLISHED, null);

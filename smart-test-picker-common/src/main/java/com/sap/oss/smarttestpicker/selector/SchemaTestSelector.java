@@ -9,8 +9,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
 import com.sap.oss.smarttestpicker.coverage.model.SetupScope;
 import com.sap.oss.smarttestpicker.coverage.model.TestContainer;
+import com.sap.oss.smarttestpicker.coverage.model.TestOutcome;
 
 /** Shared executable mandatory-test policy. Ingress and frozen change analysis run before selection. */
 public final class SchemaTestSelector
@@ -20,9 +22,14 @@ public final class SchemaTestSelector
 	{
 		var map = context.map();
 		var head = context.headTests();
+		boolean productionChanged = !context.changedClasses().isEmpty();
 		var mandatory = new TreeSet<com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity>();
 		map.tests().forEach((test, coverage) -> {
-			if (head.contains(test) && intersects(coverage.coveredClasses(), context.changedClasses())) mandatory.add(test);
+			// An observed empty trace cannot prove independence from changed production code.
+			boolean emptyCoverage = productionChanged && coverage.outcome() == TestOutcome.PASS
+					&& coverage.collectionStatus() == CollectionStatus.COLLECTED_EMPTY;
+			if (head.contains(test) && (emptyCoverage || intersects(coverage.coveredClasses(), context.changedClasses())))
+				mandatory.add(test);
 		});
 		var containers = new java.util.HashMap<OwnedContainer,
 				Set<com.sap.oss.smarttestpicker.coverage.model.ExecutableTestIdentity>>();
