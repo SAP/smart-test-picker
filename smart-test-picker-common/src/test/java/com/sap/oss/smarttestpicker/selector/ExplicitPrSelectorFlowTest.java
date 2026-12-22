@@ -16,6 +16,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.sap.oss.smarttestpicker.coverage.CoverageMapContract;
 import com.sap.oss.smarttestpicker.coverage.model.CollectionStatus;
@@ -40,6 +42,48 @@ class ExplicitPrSelectorFlowTest
 {
 	private static final TestIdentity TEST = new TestIdentity("com.example.ServiceTest", "works");
 	@TempDir Path temporary;
+
+	@ParameterizedTest @ValueSource(strings = {"production", "deleted-production", "test-only", "empty", "build-input"})
+	void collectedEmptyUsesTheFrozenProductionDiffAndPreservesFallbacks(String change) throws Exception
+	{
+		Repo repo = repo();
+		repo.write("src/main/java/com/example/Service.java", "package com.example; class Service {}");
+		repo.write("src/test/java/com/example/ServiceTest.java", "package com.example; class ServiceTest {}");
+		repo.commit("base sources"); String base = repo.head();
+		switch (change) {
+			case "production" -> repo.write("src/main/java/com/example/Service.java", "package com.example; class Service { int value; }");
+			case "deleted-production" -> Files.delete(repo.root.resolve("src/main/java/com/example/Service.java"));
+			case "test-only" -> repo.write("src/test/java/com/example/ServiceTest.java", "package com.example; class ServiceTest { int value; }");
+			case "build-input" -> repo.write("build.gradle", "plugins { id 'java' }");
+			default -> { }
+		}
+		if (!change.equals("empty")) repo.commit("change " + change);
+		String head = repo.head();
+		var empty = new ExecutableTestIdentity(ExecutionTarget.parse("maven:other"), new TestIdentity("example.EmptyTest", "rejectsNull", "java.lang.String"));
+		var direct = executable();
+		var expected = Set.of(empty, direct);
+		var complete = new ExecutableCompleteness(expected, expected, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of());
+		var map = new ExecutableCoverageMap(3, new CoverageMapRevision(base), Instant.EPOCH,
+				new GeneratorProvenance("test", "test", "test", "17"), Map.of(
+					empty, new TestCoverage(Set.of(), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_EMPTY),
+					direct, new TestCoverage(Set.of("com.example.Service"), Set.of(), TestOutcome.PASS, CollectionStatus.COLLECTED_WITH_COVERAGE)),
+				List.of(), List.of(), complete, new MapStatistics(2, 1, 0, 0, 1, 0), CoverageMapLifecycleState.PUBLISHED, null);
+		Path file = repo.root.resolve("map.json.gz");
+		new ExecutableCoverageMapCodec().write(map, file);
+		var result = new ExplicitPrSelectorFlow().selectExecutable(file.toFile(), repo.root.toFile(),
+				ExecutableHeadTestInventory.atRevision(head, expected), base, base, head, 10, List.of());
+		assertEquals(ExplicitPrSelectionStatus.SELECTION_RESULT, result.status(), result.reason());
+		var output = result.output().orElseThrow();
+		switch (change) {
+			case "empty" -> {
+				assertEquals("NONE", output.getStatus());
+				assertEquals(List.of(), output.getSelectedExecutableTests());
+			}
+			case "build-input" -> assertFullSuite(result);
+			case "test-only" -> assertEquals(List.of(direct.toString()), output.getSelectedExecutableTests());
+			default -> assertEquals(expected.stream().sorted().map(Object::toString).toList(), output.getSelectedExecutableTests());
+		}
+	}
 
 	@Test void executableSelectionWorksWithoutTheLogicalMapDecoder() throws Exception
 	{

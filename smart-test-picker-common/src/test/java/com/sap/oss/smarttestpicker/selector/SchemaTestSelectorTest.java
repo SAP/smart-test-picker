@@ -43,11 +43,12 @@ class SchemaTestSelectorTest
 		assertOutput(output, "SELECTED", List.of(A.toString(), B.toString()));
 	}
 
-	@Test void zeroEdgeAndCollectedEmptyDirectCoverageYieldNone()
+	@Test void collectedEmptyIsMandatoryForProductionChangesButNotAnEmptyDiff()
 	{
 		ExecutableCoverageMap map = map(Map.of(A, empty()), List.of(), List.of());
-		assertOutput(select(map, Set.of("com.example.Service"), Set.of(A)), "NONE", List.of());
-		assertOutput(select(map, Set.of("com.example.Unknown"), Set.of(A)), "NONE", List.of());
+		assertOutput(select(map, Set.of("com.example.Service"), Set.of(A)), "SELECTED", List.of(A.toString()));
+		assertOutput(select(map, Set.of("com.example.Unknown"), Set.of(A)), "SELECTED", List.of(A.toString()));
+		assertOutput(select(map, Set.of(), Set.of(A)), "NONE", List.of());
 	}
 
 	@ParameterizedTest(name = "{0} changes, {1} covered: selected={2}")
@@ -84,7 +85,7 @@ class SchemaTestSelectorTest
 		assertEquals(List.of(changed), directOutput.getChangedClasses());
 		assertEquals(Set.of(covered), direct.tests().get(executable(A)).coveredClasses());
 
-		ExecutableCoverageMap setup = map(Map.of(A, empty()), List.of(),
+		ExecutableCoverageMap setup = map(Map.of(A, coverage(TestOutcome.PASS, "unrelated.Production")), List.of(),
 				List.of(scope("setup", SetupScopeType.CONTAINER, covered, A.className())));
 		SelectionOutput setupOutput = select(setup, Set.of(changed), Set.of(A));
 		assertOutput(setupOutput, expectedStatus, expectedTests);
@@ -94,7 +95,8 @@ class SchemaTestSelectorTest
 
 	@Test void nestedProductionSetupSelectsOnlyAffectedContainersAndDeduplicatesDirectCoverage()
 	{
-		ExecutableCoverageMap map = map(Map.of(A, coverage(TestOutcome.PASS, "example.Price$Rule"), B, empty(), C, empty()),
+		ExecutableCoverageMap map = map(Map.of(A, coverage(TestOutcome.PASS, "example.Price$Rule"),
+				B, coverage(TestOutcome.PASS, "unrelated.Production"), C, coverage(TestOutcome.PASS, "unrelated.Production")),
 				List.of(), List.of(
 						scope("price", SetupScopeType.CONTAINER, "example.Price$Rule", A.className(), B.className()),
 						scope("unrelated", SetupScopeType.CONTAINER, "example.PriceExtra$Rule", C.className())));
@@ -144,7 +146,7 @@ class SchemaTestSelectorTest
 				List.of(scope("s", SetupScopeType.INHERITED_SETUP, "com.example.Config", "com.example.ScopeTest")));
 		SelectionOutput output = SELECTOR.selectExecutable(context(map, Set.of("com.example.Config"), Set.of(A, unmapped, fresh, changed),
 				Set.of(fresh), Set.of(), Set.of(changed)));
-		assertOutput(output, "SELECTED", List.of(changed.toString(), fresh.toString(), unmapped.toString()));
+		assertOutput(output, "SELECTED", List.of(A.toString(), changed.toString(), fresh.toString(), unmapped.toString()));
 	}
 
 	@Test void absentAffectedContainerFailsOpenWithoutPartialSelection()
