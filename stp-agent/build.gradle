@@ -7,12 +7,20 @@ plugins {
 }
 
 description = 'STP ASM mapping agent'
+configurations {
+    legacyGsonFixture {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
 }
 
 dependencies {
+    legacyGsonFixture 'com.google.code.gson:gson:2.2.4'
     implementation project(':stp-runtime')
     compileOnly project(':stp-junit-adapter')
     implementation 'org.ow2.asm:asm:9.8'
@@ -30,6 +38,7 @@ tasks.named('shadowJar') {
     destinationDirectory = layout.buildDirectory.dir('libs')
     archiveClassifier = ''
     relocate 'org.objectweb.asm', 'com.sap.oss.smarttestpicker.internal.asm'
+    relocate 'com.google.gson', 'com.sap.oss.smarttestpicker.internal.gson'
     from(provider { project(':stp-junit-adapter').sourceSets.main.output }) {
         include 'com/sap/oss/smarttestpicker/junit/**'
         include 'META-INF/services/org.junit.platform.launcher.TestExecutionListener'
@@ -85,8 +94,13 @@ test {
     useJUnitPlatform()
     exclude '**/AgentCoverageFragmentFixtureMain$FragmentSuite.class'
     dependsOn tasks.named('agentJar')
+    dependsOn ':smart-test-picker-cli:shadowJar'
+    inputs.files(configurations.legacyGsonFixture)
     doFirst {
         systemProperty 'stp.agent.jar', tasks.named('shadowJar').get().archiveFile.get().asFile.absolutePath
+        systemProperty 'stp.fixture.gson.jar', configurations.legacyGsonFixture.singleFile.absolutePath
+        systemProperty 'stp.test.cli.jar', project(':smart-test-picker-cli').layout.buildDirectory
+                .file("libs/smart-test-picker-cli-${project.version}-all.jar").get().asFile.absolutePath
     }
 }
 

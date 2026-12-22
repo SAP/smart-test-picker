@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- The shaded ASM agent isolates Gson so applications using Gson 2.2.4 can publish coverage fragments
+  without replacing their own Gson dependency or behavior.
 - Native Maven and Gradle selection includes every effective overload of a selected method name
   within its exact class and execution target, so provider filters can execute the generated plan.
   Each signature keeps separate coverage; manually supplied partial overload assignments still fail.

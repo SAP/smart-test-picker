@@ -13,7 +13,11 @@ Build it with:
 ./gradlew :stp-agent:agentJar
 ```
 
-The resulting artifact is `stp-agent/build/libs/stp-agent.jar`. The agent bundles the internal runtime and JUnit lifecycle listener and relocates ASM.
+The resulting artifact is `stp-agent/build/libs/stp-agent.jar`. The agent bundles the internal runtime
+and JUnit lifecycle listener and relocates ASM and Gson into STP-internal packages. Its private Gson
+copy serializes and validates coverage fragments without using or replacing the application's Gson,
+including applications using Gson 2.2.4. The agent does not supply the original `com.google.gson`
+package to application code. CLI and build-plugin dependencies are unchanged.
 
 Arguments are semicolon-separated:
 

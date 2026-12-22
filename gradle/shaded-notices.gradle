@@ -15,7 +15,7 @@
                     delete destination
                     destination.mkdirs()
                     def index = ['Bundled third-party components and their original license notices.',
-                                 'ASM packages are relocated in the agent; no dependency source modifications are made.',
+                                 'ASM and Gson packages are relocated in the agent; no dependency source modifications are made.',
                                  'JaCoCo source remains available under EPL-2.0 at the exact-version URL listed below.', '']
                     configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
                         .findAll { it.moduleVersion.id.group != rootProject.group.toString() }
