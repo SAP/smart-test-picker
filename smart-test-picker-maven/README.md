@@ -30,7 +30,10 @@ For maps collected with explicit qualifiers, supply the same
 additional narrowing filter. A qualifier is never reconstructed from a logical test name.
 Provider-specific method filters are pinned separately in each module and execution.
 Unselected executions run no tests. The build's tags, engines and exclusions still apply;
-partial overloaded-method selections are rejected rather than widened.
+native selection completes each selected method-name group from the effective head inventory,
+within the same exact binary class and execution target. This includes mandatory tests and retains
+each overload's parameter types and separate coverage. Unrelated methods, other executions and
+deleted or filtered overloads are not added. Manually supplied partial overload assignments still fail.
 `classLevelSelection` remains a legacy option; it never broadens a native executable decision.
 
 Use `smart-test-picker:smart-test` instead of `root-select-tests test` to execute the

@@ -20,7 +20,11 @@ each task path; `selectedTests` is a logical compatibility view, not an executio
 `smartTest` coordinates the original Test tasks with separate exact method filters.
 An identical test name in another target is not selected implicitly. Before execution,
 the head revision and each selected identity's membership in the original selection are
-checked again. Partial overloaded-method selections fail rather than broaden execution.
+checked again. Native selection includes all effective overloads of a selected method name in the
+same exact binary class and Test target, since Gradle's method filters cannot distinguish signatures.
+Each overload keeps its own parameter types and coverage. Unrelated methods and other targets are
+not added; deleted or filtered overloads are not restored from the map. A manually supplied partial
+overload assignment still fails before execution.
 `classLevelSelection` does not broaden native executable selection.
 `NONE` runs no tests; `FULL_SUITE` runs the scoped tasks with their original filters.
 There is no synthetic mapping or logical execution fallback. The root coordinates selection even

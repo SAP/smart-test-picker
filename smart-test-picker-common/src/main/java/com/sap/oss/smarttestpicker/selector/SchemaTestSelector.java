@@ -55,6 +55,7 @@ public final class SchemaTestSelector
 			if (!map.completeness().expectedTests().contains(test)
 					|| intersects(Set.of(test.test().className()), context.changedTestContainers())) mandatory.add(test);
 		}
+		mandatory.addAll(MethodNameAssignment.completeSelectedGroups(mandatory, head));
 		SelectionOutput output = new SelectionOutput(mandatory.isEmpty() ? "NONE" : "SELECTED",
 				mandatory.isEmpty() ? "No mandatory tests selected" : mandatory.size() + " mandatory test(s) selected",
 				mandatory.stream().map(test -> test.test().toString()).distinct().sorted().toList(), unmapped);
