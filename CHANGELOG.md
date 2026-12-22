@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Native Maven and Gradle selection includes every effective overload of a selected method name
+  within its exact class and execution target, so provider filters can execute the generated plan.
+  Each signature keeps separate coverage; manually supplied partial overload assignments still fail.
 - ASM preserves superclass dispatch for scheduled executor submissions, avoiding recursion in
   delegating overrides while retaining the submitting test's worker coverage for direct super calls.
 - Native selection now includes successful tests with empty collected coverage for production-code

@@ -236,4 +236,3 @@ class GradleOverloadSelectionFunctionalTest {
     private Run ordinary() throws Exception { return gradle("test"); }
 
 }
-

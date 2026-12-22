@@ -9,6 +9,11 @@ and [complete option reference](../docs/configuration-reference.md#cli-commands-
 `generate-map`, `merge-maps`, `query`, `generate-report` and `refreshed-report` use legacy map/report
 structures, not the streaming schema-v3 map. Remote push/pull transports bytes without converting formats.
 
+For Maven and Gradle targets, native selection completes overloaded method-name groups from the
+effective head inventory because their execution filters cannot distinguish parameter types.
+The plan preserves every signature and target; it does not select unrelated methods or restore
+filtered/deleted siblings. Coverage remains separate per overload. ANT selection is unchanged.
+
 ## Subcommands
 
 ### join-fragments

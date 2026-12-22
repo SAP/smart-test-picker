@@ -249,4 +249,3 @@ class MavenOverloadSelectionIntegrationTest {
     private Run ordinary() throws Exception { return maven("test"); }
 
 }
-
