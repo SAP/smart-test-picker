@@ -14,6 +14,7 @@ import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.io.InputStream;
@@ -77,6 +78,11 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 					}
 					MethodInsnNode scheduled = scheduledBridge(call, hierarchy, site);
 					if (scheduled != null) {
+						if (call.getOpcode() == Opcodes.INVOKESPECIAL) {
+							method.instructions.insertBefore(call, scheduledSpecialWrapping(method, call));
+							changed = true;
+							continue;
+						}
 						call.setOpcode(Opcodes.INVOKESTATIC);
 						call.owner = scheduled.owner;
 						call.name = scheduled.name;
@@ -149,6 +155,26 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 				+ call.owner.replace('/', '.') + "." + call.name + call.desc, site));
 		if (resolution != Resolution.YES) return null;
 		return new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, call.name, bridgeDescriptor, false);
+	}
+
+	private static InsnList scheduledSpecialWrapping(MethodNode method, MethodInsnNode call) {
+		// A virtual bridge would re-enter an override on the same receiver. Keep special dispatch
+		// intact and wrap only the task, spilling the trailing arguments in reverse stack order.
+		boolean periodic = !call.name.equals("schedule");
+		String task = call.desc.startsWith("(" + CALLABLE) ? CALLABLE : RUNNABLE;
+		int unitSlot = method.maxLocals;
+		int delaySlot = unitSlot + 1;
+		int intervalSlot = delaySlot + 2;
+		method.maxLocals += periodic ? 5 : 3;
+		InsnList wrapping = new InsnList();
+		wrapping.add(new VarInsnNode(Opcodes.ASTORE, unitSlot));
+		if (periodic) wrapping.add(new VarInsnNode(Opcodes.LSTORE, intervalSlot));
+		wrapping.add(new VarInsnNode(Opcodes.LSTORE, delaySlot));
+		wrapping.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "wrap", "(" + task + ")" + task, false));
+		wrapping.add(new VarInsnNode(Opcodes.LLOAD, delaySlot));
+		if (periodic) wrapping.add(new VarInsnNode(Opcodes.LLOAD, intervalSlot));
+		wrapping.add(new VarInsnNode(Opcodes.ALOAD, unitSlot));
+		return wrapping;
 	}
 
 	private static InsnList threadWrapping(MethodInsnNode call) {

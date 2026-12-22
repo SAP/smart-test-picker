@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- ASM preserves superclass dispatch for scheduled executor submissions, avoiding recursion in
+  delegating overrides while retaining the submitting test's worker coverage for direct super calls.
 - Native selection now includes successful tests with empty collected coverage for production-code
   changes, even when other tests have direct coverage matches. The rule applies to ASM and JaCoCo;
   empty diffs and test-only changes do not activate it.

@@ -24,6 +24,12 @@ method handles, preloaded callers, arbitrary custom scheduling APIs and thread
 subclasses overriding `run` are not automatically covered. Context propagation
 does not imply support for parallel JUnit execution or a shared cached web context.
 
+Superclass calls to `schedule` (Runnable or Callable), `scheduleAtFixedRate` and
+`scheduleWithFixedDelay` keep their original special dispatch. The agent wraps the
+task argument without replacing the superclass call with a virtual call on the
+receiver. This preserves delegating overrides and captures context even when a
+helper submits a fresh task directly through `super`, with no outer scheduling call.
+
 ## Lifetime and diagnostics
 
 Each functional submission with an active owner gets its own wrapper. A wrapper
