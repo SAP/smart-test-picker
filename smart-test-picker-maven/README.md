@@ -109,7 +109,7 @@ supported prepared path. Per-fork merging remains deferred. See the
 With an existing schema-v3 shard assignment and matching revision/shard inputs:
 
 ```sh
-mvn com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0-SNAPSHOT:prepare-reactor-executable-mapping \
+mvn com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0:prepare-reactor-executable-mapping \
   test -DsmartTestPicker.testsFile="$ASSIGNMENT" \
   -DsmartTestPicker.revision="$REVISION" -DsmartTestPicker.shardId="$SHARD" \
   -DsmartTestPicker.coverageCollector=ASM
@@ -190,8 +190,8 @@ With that project configuration (as in the `schema-v3-reactor` fixture), the ful
 Maven collection command is:
 
 ```sh
-mvn com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0-SNAPSHOT:prepare-reactor-executable-mapping \
-  verify com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0-SNAPSHOT:aggregate-reactor-coverage-fragment \
+mvn com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0:prepare-reactor-executable-mapping \
+  verify com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0:aggregate-reactor-coverage-fragment \
   -DsmartTestPicker.schemaVersion=3 -DsmartTestPicker.coverageCollector=ASM \
   -DsmartTestPicker.testsFile="$ASSIGNMENT" \
   -DsmartTestPicker.revision="$REVISION" -DsmartTestPicker.shardId="$SHARD" \
@@ -251,7 +251,7 @@ version 2 with the same classification. Existing finalization guards still apply
 <plugin>
     <groupId>com.sap.oss.smart-test-picker</groupId>
     <artifactId>smart-test-picker-maven</artifactId>
-    <version>0.3.0-SNAPSHOT</version>
+    <version>0.3.0</version>
 </plugin>
 ```
 
@@ -335,7 +335,7 @@ Use the aggregator inventory goal after test compilation to write exactly one in
 Maven execution root (by default, `.stp/head-test-inventory.json`):
 
 ```bash
-mvn process-test-classes com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0-SNAPSHOT:generate-reactor-head-test-inventory \
+mvn process-test-classes com.sap.oss.smart-test-picker:smart-test-picker-maven:0.3.0:generate-reactor-head-test-inventory \
   -DsmartTestPicker.schemaVersion=3 \
   -DsmartTestPicker.prHeadRevision="$GIT_COMMIT"
 ```
@@ -358,7 +358,7 @@ The merge is typically bound to the last module in the reactor using the `isLast
 <plugin>
     <groupId>com.sap.oss.smart-test-picker</groupId>
     <artifactId>smart-test-picker-maven</artifactId>
-    <version>0.3.0-SNAPSHOT</version>
+    <version>0.3.0</version>
     <executions>
         <execution>
             <id>generate-map</id>
@@ -441,7 +441,7 @@ The Maven plugin requires `smart-test-picker-core` as a test dependency for per-
     <dependency>
         <groupId>com.sap.oss.smart-test-picker</groupId>
         <artifactId>smart-test-picker-core</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.3.0</version>
         <scope>test</scope>
     </dependency>
 </dependencies>

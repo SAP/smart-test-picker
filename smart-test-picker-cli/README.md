@@ -3,7 +3,7 @@
 Standalone command-line tool for the coverage pipeline, built with [picocli](https://picocli.info/). Designed for environments where Gradle or Maven are not available (e.g. custom platforms with Ant builds).
 
 For schema 3 use `join-fragments` and explicit-PR `select-tests` with an executable head inventory.
-The shaded artifact is published as `com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0-SNAPSHOT`;
+The shaded artifact's coordinates are `com.sap.oss.smart-test-picker:smart-test-picker-cli:0.3.0`;
 run it with `java -jar`. See the [end-to-end walkthrough](../docs/native-v3-walkthrough.md)
 and [complete option reference](../docs/configuration-reference.md#cli-commands-and-options).
 `generate-map`, `merge-maps`, `query`, `generate-report` and `refreshed-report` use legacy map/report

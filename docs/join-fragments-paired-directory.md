@@ -14,7 +14,7 @@ smart-test-picker join-fragments \
 ```
 
 Use the packaged CLI equivalently as
-`java -jar smart-test-picker-cli-0.3.0-SNAPSHOT.jar join-fragments ...` for the published artifact.
+`java -jar smart-test-picker-cli-0.3.0.jar join-fragments ...` for the published artifact.
 The source build's shadow JAR retains its `-all` classifier.
 
 The directory contains exactly paired direct files:
