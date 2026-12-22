@@ -11,6 +11,10 @@ invocation. Both use the production sources admitted by their build integration,
 including supported cross-module dependencies. See [compatibility](compatibility.md)
 and the [configuration reference](configuration-reference.md).
 
+ASM context propagation can substitute executor task arguments and change identity-sensitive
+application behavior, including queue removal. See [executor limitations and safe action](asm-context-propagation.md#executor-identity-and-open-work).
+The executor investigation does not establish JaCoCo as a qualified replacement for affected applications.
+
 ## Project coverage alongside STP
 
 With ASM, a project's JaCoCo agent and reports remain active. Integration tests for

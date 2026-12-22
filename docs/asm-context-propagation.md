@@ -6,7 +6,7 @@ install it while the submitted work runs and restore the worker's prior state on
 return or exception. Nested submissions capture the installed context. No owner is
 guessed when submission has no test or container context.
 
-## Supported boundaries
+## Recognized submission boundaries
 
 The agent recognizes exact invocation descriptors for:
 
@@ -23,6 +23,8 @@ Executor ownership is checked through bytecode hierarchy resolution. Reflection,
 method handles, preloaded callers, arbitrary custom scheduling APIs and thread
 subclasses overriding `run` are not automatically covered. Context propagation
 does not imply support for parallel JUnit execution or a shared cached web context.
+Recognizing an invocation does not guarantee transparent task identity; see the
+[open executor limitations](#executor-identity-and-open-work).
 
 Superclass calls to `schedule` (Runnable or Callable), `scheduleAtFixedRate` and
 `scheduleWithFixedDelay` keep their original special dispatch. The agent wraps the
@@ -32,9 +34,10 @@ helper submits a fresh task directly through `super`, with no outer scheduling c
 
 ## Lifetime and diagnostics
 
-Each functional submission with an active owner gets its own wrapper. A wrapper
-can be visible to identity-sensitive executor code. Cancellation and removal from
-the executor's queue remain the executor's responsibility.
+Each functional submission with an active owner gets its own wrapper. The executor
+can therefore receive a different object from the application argument. In particular,
+`ThreadPoolExecutor.remove(originalTask)` can fail and leave the wrapped task queued;
+this can execute work that the same application removes without the agent.
 
 Work captured before a test finishes retains that owner afterwards, but its hits
 are recorded as `LATE_EVENT`, not ordinary coverage for a subsequent test. Work for
@@ -49,3 +52,34 @@ cancel captured work: callers must ensure no such work is outstanding before sus
 Implementation: `ExecutorCallSiteTransformer`, `RuntimeHooks`,
 `RuntimeContextService` and `RuntimeEventAggregator`. The
 [historical design record](history/asm-context-propagation.md) describes earlier stages.
+
+## Executor identity and open work
+
+**Open:** [executor task identity, issue #61](https://github.com/SAP/smart-test-picker/issues/61).
+The current implementation uses call-site wrappers; it does not contain the experimental
+stock-pool, delegation or direct-invocation hooks. The 2026-12-22 investigation recommended
+deferring all three prototypes. That recommendation does not fix or approve the baseline.
+The [dated decision and reproduction record](history/asm-executor-identity-2026-12-22.md)
+separates application behavior, exact coverage and publication results.
+
+During ASM collection, an executor or task factory can receive a different task object.
+Identity assertions, mock verification and removal by the original reference can behave
+differently. If this affects your tests, run the full suite without the mapping agent and
+avoid using the affected map to skip tests. A complete map or a nonempty test footprint
+does not establish that every asynchronous dependency was captured. There is no verified
+automatic full-suite fallback for these cases; switching to JaCoCo was not qualified by
+this investigation. Documentation is not an enforceable safety boundary.
+
+The following work remains under issue #61. The checklists are acceptance criteria,
+not claims that the current agent or a prototype satisfies them.
+
+| Status and affected path | Observable symptom | Safe action / outstanding acceptance |
+| --- | --- | --- |
+| Open: queue identity and cleanup | `remove(original)` returns false; rejection handlers receive a wrapper | Use ordinary full tests without ASM mapping. Removal must prevent execution; rejected B must leave accepted A intact; independent B calls must leave queued A intact. |
+| Under investigation: forwarding and direct execution | Factories/delegates see substituted arguments; attempted fixes lose worker hits or reject a valid handoff | Do not use affected maps for reduced selection. Preserve exact references and worker hits under the submitting owner, including exceptions; restore B and never publish guessed attribution. |
+| Under investigation: recording delegates and verification | A recorded or verified call is mistaken for work that will execute; prototypes retain unresolved captures | Keep full non-agent execution. Distinguish verification without execution from actual delayed work; both the original mock and a real delayed worker must produce the appropriate usable map for supported cases. |
+| Open: submit and scheduling identity | Runnable/Callable identity expectations fail even though superclass dispatch is fixed | Keep full non-agent execution for affected tests. Preserve arguments, return values and cancellation; replay the 20 submit and eight scheduling identity cases alongside the 18 superclass-dispatch controls in the dated record. |
+
+**Verified for `f9aa4abc`, superclass dispatch only:** the `super.schedule` fix preserves
+the original call semantics in its regression cases; [issue #59](https://github.com/SAP/smart-test-picker/issues/59)
+is closed. It does not resolve issue #61 or establish general executor identity support.

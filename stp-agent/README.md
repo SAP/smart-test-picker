@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # STP ASM mapping agent
 
-`stp-agent` is the production foundation for collecting JVM method-entry observations with ASM. It provides deterministic descriptor-preserving method identities, collision detection, production filtering, supported asynchronous context propagation, integrity metrics, and a self-contained agent JAR.
+`stp-agent` is the production foundation for collecting JVM method-entry observations with ASM. It provides deterministic descriptor-preserving method identities, collision detection, production filtering, asynchronous context propagation at recognized boundaries, integrity metrics, and a self-contained agent JAR. Executor task wrapping can change application behavior; see the [identity limitations and safe action](../docs/asm-context-propagation.md#executor-identity-and-open-work).
 
 Build it with:
 
