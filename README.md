@@ -47,10 +47,27 @@ Follow the [complete Maven, Gradle and CLI walkthrough](docs/native-v3-walkthrou
 - Actual selected execution, failure propagation, NONE and nested-test controls.
 - A subsequent full build and the CI decision contract.
 
-The walkthrough builds the 0.3.0 release candidate into a local repository. It does not
-assume that `0.3.0` is published on Maven Central or the Plugin Portal. The CLI writes a
+The walkthrough builds the `0.3.1-SNAPSHOT` development version into a local repository.
+The snapshot is not obtained from Maven Central or the Plugin Portal. The CLI writes a
 decision; the Maven and Gradle execution commands run the selected tests. Always inspect the
 decision status, including `FULL_SUITE`, `BASE_OUT_OF_DATE` and `ERROR`.
+
+## Local development snapshots
+
+This branch builds `0.3.1-SNAPSHOT`. To obtain its artifacts, run from this source checkout:
+
+```sh
+./gradlew --no-daemon --no-parallel verifyStpVersionConsistency stageReadinessArtifacts
+```
+
+The seven publications are staged in `build/readiness/staging`; nothing is uploaded.
+Use that directory as the STP Maven repository and Gradle plugin repository, as configured
+in the [native v3 walkthrough](docs/native-v3-walkthrough.md). Its examples use this same
+snapshot, including the version-aligned agent and packaged CLI.
+
+For the released version from Maven Central, follow the
+[published 0.3.0 instructions](https://github.com/SAP/smart-test-picker/tree/v0.3.0).
+Do not mix release and snapshot dependencies in the same STP build.
 
 ## Safety and known limitations
 

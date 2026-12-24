@@ -13,7 +13,7 @@ separate-input options retain their existing strict file handling.
 ## Usage and input contract
 
 ```bash
-java -jar smart-test-picker-cli/build/libs/smart-test-picker-cli-0.3.0-all.jar \
+java -jar smart-test-picker-cli/build/libs/smart-test-picker-cli-0.3.1-SNAPSHOT-all.jar \
   join-fragments \
   --fragments-dir run/fragments \
   --assignments-dir run/assignments \
@@ -89,7 +89,7 @@ allows tests to corrupt disk contents before verification; it is not exposed as 
 
 | Field | Value |
 |---|---|
-| `stpVersion` | Existing `StpVersionProvider` result; packaged CLI here: `0.3.0` |
+| `stpVersion` | Existing `StpVersionProvider` result; packaged CLI here: `0.3.1-SNAPSHOT` |
 | `coverageRuntimeVersion` | `null`: the input fragments do not identify their runtime version |
 | `jacocoVersion` | `null`: the command cannot infer a collector or its version |
 | `jdkVersion` | `java.runtime.version` of the joining JVM |

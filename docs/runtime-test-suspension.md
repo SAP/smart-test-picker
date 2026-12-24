@@ -59,9 +59,9 @@ as `ForkJoinContextTest` does; they do not change propagation behavior.
 
 ## Artifact
 
-The release candidate agent version is `0.3.0` (`stp-agent-0.3.0.jar`);
+The development agent version is `0.3.1-SNAPSHOT` (`stp-agent-0.3.1-SNAPSHOT.jar`);
 the Gradle shaded build output is `stp-agent/build/libs/stp-agent.jar`.
-These APIs are included in this candidate. Local validation uses its staged artifact;
-public availability is a separate release step.
+These APIs are included in the snapshot. Build its staged artifact locally using the
+[native v3 walkthrough](native-v3-walkthrough.md).
 
 Historical run results are retained in [the history archive](history/runtime-test-suspension.md).

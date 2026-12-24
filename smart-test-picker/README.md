@@ -1,5 +1,8 @@
 # smart-test-picker (Gradle Plugin)
 
+Development examples use locally built `0.3.1-SNAPSHOT` artifacts; see
+[local snapshot setup](../README.md#local-development-snapshots) before using these coordinates.
+
 Gradle plugin for regression test selection. Registers tasks that automate the full pipeline: coverage map generation, test selection, filtered test execution, and HTML reporting.
 
 Start with the [native v3 walkthrough](../docs/native-v3-walkthrough.md) for a runnable example,
@@ -48,7 +51,7 @@ Maps with correct nested identities need no migration or recollection.
 
 ```groovy
 plugins {
-    id 'com.sap.oss.smart-test-picker' version '0.3.0'
+    id 'com.sap.oss.smart-test-picker' version '0.3.1-SNAPSHOT'
 }
 ```
 

@@ -1,7 +1,7 @@
 # Current development state
 
-The current release candidate version is `0.3.0`; artifact and wire-format versions are independent.
-This source version does not imply publication to Maven Central or the Gradle Plugin Portal.
+The current development version is `0.3.1-SNAPSHOT`; artifact and wire-format versions are independent.
+Build this snapshot locally as described in the [walkthrough](native-v3-walkthrough.md); it is not fetched from Maven Central or the Gradle Plugin Portal.
 Use the [root workflow](../README.md), [configuration reference](configuration-reference.md) and
 [compatibility table](compatibility.md) for setup, not historical task reports.
 

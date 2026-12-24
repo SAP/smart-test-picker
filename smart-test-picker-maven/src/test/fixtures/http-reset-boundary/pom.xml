@@ -7,7 +7,7 @@
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>com.sap.oss.smart-test-picker</groupId><artifactId>smart-test-picker-core</artifactId><version>0.3.0</version><scope>test</scope></dependency>
+    <dependency><groupId>com.sap.oss.smart-test-picker</groupId><artifactId>smart-test-picker-core</artifactId><version>0.3.1-SNAPSHOT</version><scope>test</scope></dependency>
     <!-- Disposable synchronization/observation support, outside target/classes and the measured scope. -->
     <dependency><groupId>verification</groupId><artifactId>boundary-observer</artifactId><version>1</version><scope>system</scope><systemPath>${measurement.observer.jar}</systemPath></dependency>
   </dependencies>
@@ -27,7 +27,7 @@
     <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.15</version>
       <executions><execution><goals><goal>prepare-agent</goal></goals></execution></executions>
     </plugin>
-    <plugin><groupId>com.sap.oss.smart-test-picker</groupId><artifactId>smart-test-picker-maven</artifactId><version>0.3.0</version>
+    <plugin><groupId>com.sap.oss.smart-test-picker</groupId><artifactId>smart-test-picker-maven</artifactId><version>0.3.1-SNAPSHOT</version>
       <configuration><moduleFragmentOutput>${smartTestPicker.moduleFragmentOutput}</moduleFragmentOutput><moduleEvidenceOutput>${smartTestPicker.moduleEvidenceOutput}</moduleEvidenceOutput></configuration>
       <executions>
         <execution><id>reports</id><phase>verify</phase><goals><goal>generate-reports</goal></goals></execution>

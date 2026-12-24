@@ -1,5 +1,8 @@
 # smart-test-picker-core
 
+Development examples use locally built `0.3.1-SNAPSHOT` artifacts; see
+[local snapshot setup](../README.md#local-development-snapshots) before using these coordinates.
+
 JUnit 5 extension that enables per-test JaCoCo coverage collection.
 
 ## What It Does
@@ -52,7 +55,7 @@ The Gradle default remains ASM; both backends pass their selection to the test J
 ```groovy
 plugins {
     id 'jacoco'
-    id 'com.sap.oss.smart-test-picker' version '0.3.0'
+    id 'com.sap.oss.smart-test-picker' version '0.3.1-SNAPSHOT'
 }
 smartTestPicker { coverageCollector = 'JACOCO' }
 ```
@@ -65,7 +68,7 @@ Add core as a test dependency. It remains inactive during ordinary tests:
 <dependency>
     <groupId>com.sap.oss.smart-test-picker</groupId>
     <artifactId>smart-test-picker-core</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1-SNAPSHOT</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -94,7 +97,7 @@ For a manually configured mapping task, add core, attach JaCoCo and explicitly
 enable collection. Do not enable this on ordinary tests unless collection is intended:
 
 ```groovy
-testRuntimeOnly 'com.sap.oss.smart-test-picker:smart-test-picker-core:0.3.0'
+testRuntimeOnly 'com.sap.oss.smart-test-picker:smart-test-picker-core:0.3.1-SNAPSHOT'
 
 tasks.named('test') {
     systemProperty 'smartTestPicker.collectionEnabled', 'true'

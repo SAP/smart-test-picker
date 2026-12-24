@@ -192,7 +192,26 @@ class GradleParallelMappingFunctionalTest {
         assertEquals(fragment.tests(), map.tests()); assertEquals(fragment.setupScopes(), map.setupScopes()); assertEquals(fragment.unmapped(), map.unmapped());
         String loaded = Files.readString(root.resolve("evidence/plugin-origin.txt")).trim();
         Path actual = Path.of(java.net.URI.create(loaded));
-        Path expected = Path.of(System.getProperty("stp.test.maven.repository"), "com/sap/oss/smart-test-picker/smart-test-picker/" + System.getProperty("stp.test.version"), "smart-test-picker-" + System.getProperty("stp.test.version") + ".jar");
+        String version = System.getProperty("stp.test.version");
+        Path publication = Path.of(System.getProperty("stp.test.maven.repository"),
+                "com/sap/oss/smart-test-picker/smart-test-picker", version);
+        String artifactVersion = version;
+        if (version.endsWith("-SNAPSHOT")) {
+            var metadata = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                    .parse(publication.resolve("maven-metadata.xml").toFile());
+            var snapshots = metadata.getElementsByTagName("snapshotVersion");
+            var jarVersions = new ArrayList<String>();
+            for (int i = 0; i < snapshots.getLength(); i++) {
+                var snapshot = (org.w3c.dom.Element) snapshots.item(i);
+                if ("jar".equals(snapshot.getElementsByTagName("extension").item(0).getTextContent())
+                        && snapshot.getElementsByTagName("classifier").getLength() == 0) {
+                    jarVersions.add(snapshot.getElementsByTagName("value").item(0).getTextContent());
+                }
+            }
+            assertEquals(1, jarVersions.size(), "Publication metadata must identify exactly one unclassified plugin JAR");
+            artifactVersion = jarVersions.get(0);
+        }
+        Path expected = publication.resolve("smart-test-picker-" + artifactVersion + ".jar");
         assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(expected)), MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(actual)), "TestKit must load the current packaged plugin");
         return fragment;
     }

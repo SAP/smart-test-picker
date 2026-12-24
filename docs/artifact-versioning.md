@@ -1,9 +1,11 @@
 # STP artifact versioning
 
-All modules in this Gradle build use the STP release version declared once as
-`stpVersion` in the root `gradle.properties`. The current release candidate version is
-`0.3.0`. Publication POMs and project dependencies derive from that value; this does not imply
-that the artifacts have been published to a public registry.
+All modules in this Gradle build use the STP artifact version declared once as
+`stpVersion` in the root `gradle.properties`. The current development version is
+`0.3.1-SNAPSHOT`. Publication POMs and project dependencies derive from that value.
+Build snapshots locally with `./gradlew stageReadinessArtifacts`; the file repository is
+`build/readiness/staging`. See the [walkthrough](native-v3-walkthrough.md) for consumer setup.
+Maven Central users should follow the [published 0.3.0 instructions](https://github.com/SAP/smart-test-picker/tree/v0.3.0).
 When changing it, update current documentation snippets in the same change and run
 `./gradlew verifyStpVersionConsistency`. The check also extracts STP coordinates
 and versioned commands from current tracked Markdown; historical records under
