@@ -19,7 +19,7 @@ entry points never fall back to them. Frozen selection does not inspect worktree
 
 Current versioned contracts include immutable executable target-aware schema-3 coverage, revision-bound head inventories, shard assignments, fragments, setup scopes, unmapped tests, completeness, lifecycle state, deterministic codecs and validation. `ExecutableTestIdentity` combines a canonical build target with a logical `TestIdentity`; identities from different Maven modules or Gradle test tasks are never silently merged.
 
-`CoverageMapContract.SCHEMA_VERSION` is 3, the sole supported coverage schema. Logical coverage models, codecs and selection APIs have been removed. Wire/schema versions are independent of the `0.3.0` artifact version.
+`CoverageMapContract.SCHEMA_VERSION` is 3, the sole supported coverage schema. Logical coverage models, codecs and selection APIs have been removed. Wire/schema versions are independent of the `0.3.1-SNAPSHOT` artifact version.
 
 ## Legacy coverage map (`mapper/`)
 
