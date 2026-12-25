@@ -16,7 +16,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.Queue;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RunnableScheduledFuture;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -92,6 +95,10 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-scheduled" -> releases(scheduled());
 			case "consumer-releases" -> consumerReleases();
 			case "no-application-calls" -> noApplicationCalls();
+			case "invoke-and-reflection" -> invokeAndReflection();
+			case "completable-then-apply" -> completableThenApply();
+			case "mixed-abq" -> mixedArrayQueue();
+			case "super-schedule" -> superSchedule();
 			case "hook-throws-before" -> hookThrows(Hook.BEFORE);
 			case "hook-throws-task" -> hookThrows(Hook.TASK);
 			case "hook-throws-after" -> hookThrows(Hook.AFTER);
@@ -918,6 +925,143 @@ public final class QueueOccurrenceFixtureMain {
 			a.run(() -> check(pool.prestartCoreThread(), "worker created under A"));
 			b.run(() -> pool.execute(r));
 			await(done);
+			finish(pool);
+			fact("runs", runs.get());
+		}
+	}
+
+	/** invokeAll, invokeAny and reflective execute have no call-site wrapping on main. */
+	static void invokeAndReflection() throws Exception {
+		Callable<String> callable = () -> {
+			if (wrapped()) WRAPPED.set(true);
+			QueueOccurrenceWork.worker();
+			return "done";
+		};
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(1);
+		Runnable r = shared(runs, done);
+		ThreadPoolExecutor pool = pool(new LinkedBlockingQueue<>());
+		try (Owner a = a(); Owner b = b()) {
+			fact("invokeAll", a.call(() -> pool.invokeAll(List.of(callable, callable)).size()));
+			fact("invokeAny", b.call(() -> pool.invokeAny(List.of(callable))));
+			b.run(() -> {
+				try {
+					ThreadPoolExecutor.class.getMethod("execute", Runnable.class).invoke(pool, r);
+				} catch (ReflectiveOperationException failure) {
+					throw new AssertionError(failure);
+				}
+			});
+			await(done);
+			finish(pool);
+			fact("runs", runs.get());
+		}
+	}
+
+	/** A registers the stage; B completes the source, so the pool receives the task from B's thread. */
+	static void completableThenApply() throws Exception {
+		ThreadPoolExecutor pool = pool(new LinkedBlockingQueue<>());
+		CompletableFuture<String> source = new CompletableFuture<>();
+		try (Owner a = a(); Owner b = b()) {
+			@SuppressWarnings("unchecked")
+			CompletableFuture<String> dependent = (CompletableFuture<String>) a.call(() -> source.thenApplyAsync(value -> {
+				if (wrapped()) WRAPPED.set(true);
+				QueueOccurrenceWork.worker();
+				return value + "!";
+			}, pool));
+			b.run(() -> source.complete("value"));
+			fact("result", dependent.get(15, TimeUnit.SECONDS));
+			finish(pool);
+		}
+	}
+
+	static final class Marked implements Runnable {
+		final CountDownLatch done;
+
+		Marked(CountDownLatch done) {
+			this.done = done;
+		}
+
+		@Override
+		public void run() {
+			QueueOccurrenceWork.worker();
+			done.countDown();
+		}
+	}
+
+	/** Runnables and plain data in one ArrayBlockingQueue, with interior and bulk removal of the data. */
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	static void mixedArrayQueue() throws Exception {
+		CountDownLatch done = new CountDownLatch(2);
+		ArrayBlockingQueue<Runnable> queue = new ArrayBlockingQueue<>(6);
+		Queue<Object> raw = (Queue) queue;
+		List<WeakReference<Object>> references = Collections.synchronizedList(new ArrayList<>());
+		ThreadPoolExecutor pool = pool(queue);
+		Hold hold = Hold.on(pool);
+		try (Owner a = a(); Owner b = b()) {
+			a.run(() -> {
+				Marked task = new Marked(done);
+				references.add(new WeakReference<>(task));
+				pool.execute(task);
+			});
+			raw.offer("data-1");
+			b.run(() -> {
+				Marked task = new Marked(done);
+				references.add(new WeakReference<>(task));
+				pool.execute(task);
+			});
+			raw.offer("data-2");
+			raw.offer("data-3");
+			fact("interiorDataRemoved", raw.remove("data-1"));
+			fact("bulkDataRemoved", raw.removeIf(element -> element instanceof String));
+			fact("remaining", queue.size());
+			hold.release.countDown();
+			await(done);
+			finish(pool);
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+			boolean collected = false;
+			while (!collected && System.nanoTime() < deadline) {
+				System.gc();
+				collected = references.stream().allMatch(reference -> reference.get() == null);
+				if (!collected) Thread.sleep(20);
+			}
+			fact("executedTasksCollected", collected);
+		}
+	}
+
+	/** A ScheduledThreadPoolExecutor subclass whose schedule override calls super.schedule. */
+	static final class RecordingScheduled extends ScheduledThreadPoolExecutor {
+		final List<Object> scheduled = Collections.synchronizedList(new ArrayList<>());
+		final List<Object> decorated = Collections.synchronizedList(new ArrayList<>());
+
+		RecordingScheduled() {
+			super(1, named());
+			prestartAllCoreThreads();
+		}
+
+		@Override
+		public ScheduledFuture<?> schedule(Runnable command, long delay, TimeUnit unit) {
+			scheduled.add(command);
+			return super.schedule(command, delay, unit);
+		}
+
+		@Override
+		protected <V> RunnableScheduledFuture<V> decorateTask(Runnable runnable, RunnableScheduledFuture<V> task) {
+			decorated.add(runnable);
+			return task;
+		}
+	}
+
+	static void superSchedule() throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(2);
+		Runnable r = shared(runs, done);
+		RecordingScheduled pool = new RecordingScheduled();
+		try (Owner a = a(); Owner b = b()) {
+			a.run(() -> pool.schedule(r, 0, TimeUnit.MILLISECONDS));
+			b.run(() -> pool.schedule(r, 0, TimeUnit.MILLISECONDS));
+			await(done);
+			fact("scheduleOverrideSawOriginal", pool.scheduled.size() == 2 && pool.scheduled.stream().allMatch(task -> task == r));
+			fact("decorateTaskSawOriginal", pool.decorated.size() == 2 && pool.decorated.stream().allMatch(task -> task == r));
 			finish(pool);
 			fact("runs", runs.get());
 		}

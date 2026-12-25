@@ -109,6 +109,11 @@ class QueueOccurrenceContextTest {
 		CASES.put("hook-throws-after", exact(owners("A", "directA,before,fail,after", "B", "directB,before,worker,after"), Map.of("B", 1)));
 		CASES.put("terminated-by-a", exact(owners("A", "directA,worker,terminated"), Map.of("A", 1)));
 		CASES.put("priority-before-execute-by-a", new Expect(owners("A", "directA,worker,before,after"), Map.of("A", 2), true, true, List.of()));
+		CASES.put("invoke-and-reflection", exact(BOTH_WORKER, Map.of("A", 2, "B", 2)));
+		// The stage function keeps its registration wrapper, as on main; the pool's owner is B.
+		CASES.put("completable-then-apply", new Expect(owners("A", "directA,worker", "B", "directB"), Map.of("A", 1), true, true, List.of()));
+		CASES.put("mixed-abq", exact(BOTH_WORKER, ONE_EACH));
+		CASES.put("super-schedule", exact(BOTH_WORKER, ONE_EACH));
 		CASES.put("unsupported-priority", new Expect(owners("A", "directA,worker"), Map.of("A", 1), true, true, List.of()));
 		CASES.put("unknown-occurrence", new Expect(owners("A", "directA"), Map.of(), false, false,
 				List.of("-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",
