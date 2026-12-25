@@ -92,6 +92,11 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-scheduled" -> releases(scheduled());
 			case "consumer-releases" -> consumerReleases();
 			case "no-application-calls" -> noApplicationCalls();
+			case "hook-throws-before" -> hookThrows(Hook.BEFORE);
+			case "hook-throws-task" -> hookThrows(Hook.TASK);
+			case "hook-throws-after" -> hookThrows(Hook.AFTER);
+			case "terminated-by-a" -> terminatedByA();
+			case "priority-before-execute-by-a" -> priorityBeforeExecuteByA();
 			case "dropped-site-abq-bulk", "dropped-site-sq-poll" -> sameAccepted();
 			case "activation-failure-plain-first", "activation-failure-plain-both" -> activationFailure(false);
 			case "activation-failure-runnable-first", "activation-failure-runnable-both" -> activationFailure(true);
@@ -914,6 +919,112 @@ public final class QueueOccurrenceFixtureMain {
 			b.run(() -> pool.execute(r));
 			await(done);
 			finish(pool);
+			fact("runs", runs.get());
+		}
+	}
+
+	enum Hook { BEFORE, TASK, AFTER }
+
+	/** A pool whose beforeExecute and afterExecute call production code, and can throw for one task. */
+	static class HookPool extends ThreadPoolExecutor {
+		final Hook throwing;
+		volatile Runnable bad;
+
+		HookPool(BlockingQueue<Runnable> queue, Hook throwing) {
+			super(1, 1, 0, TimeUnit.SECONDS, queue, named());
+			this.throwing = throwing;
+		}
+
+		@Override
+		protected void beforeExecute(Thread thread, Runnable task) {
+			QueueOccurrenceWork.before();
+			if (throwing == Hook.BEFORE && task == bad) throw new IllegalStateException("beforeExecute");
+		}
+
+		@Override
+		protected void afterExecute(Runnable task, Throwable thrown) {
+			QueueOccurrenceWork.after();
+			if (throwing == Hook.AFTER && task == bad) throw new IllegalStateException("afterExecute");
+		}
+	}
+
+	/**
+	 * The worker is created under A by an application ThreadFactory with A's failing task as its first
+	 * task. Its replacement then runs B's task and an ownerless task. The owner must cover beforeExecute,
+	 * the task and afterExecute, and an ownerless task must not inherit the creator.
+	 */
+	static void hookThrows(Hook hook) throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(2);
+		Runnable r = shared(runs, done);
+		Runnable ownerless = () -> {
+			QueueOccurrenceWork.removed();
+			done.countDown();
+		};
+		HookPool pool = new HookPool(new LinkedBlockingQueue<>(), hook);
+		Runnable bad = () -> {
+			QueueOccurrenceWork.fail();
+			if (hook == Hook.TASK) throw new IllegalStateException("task");
+		};
+		pool.bad = bad;
+		try (Owner a = a(); Owner b = b()) {
+			a.run(() -> pool.execute(bad));
+			b.run(() -> pool.execute(r));
+			pool.execute(ownerless);
+			await(done);
+			fact("completedTasks", pool.getCompletedTaskCount() >= 2);
+			pool.shutdown();
+			check(pool.awaitTermination(15, TimeUnit.SECONDS), "terminated");
+			fact("runs", runs.get());
+		}
+	}
+
+	/** terminated() runs on the last exiting worker, created by A: it stays with A, as on main. */
+	static void terminatedByA() throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(1);
+		Runnable r = shared(runs, done);
+		try (Owner a = a()) {
+			fact("terminated", a.call(() -> {
+				ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), named()) {
+					@Override
+					protected void terminated() {
+						QueueOccurrenceWork.terminated();
+					}
+				};
+				pool.execute(r);
+				await(done);
+				pool.shutdown();
+				return pool.awaitTermination(15, TimeUnit.SECONDS);
+			}));
+			fact("runs", runs.get());
+		}
+	}
+
+	/** An unsupported queue: beforeExecute of A's second task stays with A, as on main. */
+	static void priorityBeforeExecuteByA() throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(2);
+		CountDownLatch release = new CountDownLatch(1);
+		Runnable first = () -> {
+			if (wrapped()) WRAPPED.set(true);
+			await(release);
+			runs.incrementAndGet();
+			QueueOccurrenceWork.worker();
+			done.countDown();
+		};
+		Runnable second = shared(runs, done);
+		try (Owner a = a()) {
+			fact("terminated", a.call(() -> {
+				HookPool pool = new HookPool(new PriorityBlockingQueue<>(4,
+						(left, right) -> Integer.compare(System.identityHashCode(left), System.identityHashCode(right))), null);
+				pool.execute(first);
+				pool.execute(second);
+				release.countDown();
+				await(done);
+				pool.shutdown();
+				return pool.awaitTermination(15, TimeUnit.SECONDS);
+			}));
 			fact("runs", runs.get());
 		}
 	}

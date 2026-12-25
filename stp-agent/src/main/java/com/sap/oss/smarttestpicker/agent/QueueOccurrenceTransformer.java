@@ -41,7 +41,7 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 			J + "SynchronousQueue", Set.of("put", "offer", "take", "poll"),
 			J + "ScheduledThreadPoolExecutor$DelayedWorkQueue", Set.of("offer", "finishPoll", "setIndex"),
 			J + "ThreadPoolExecutor$Worker", Set.of("<init>"),
-			J + "ThreadPoolExecutor", Set.of("runWorker.run", "runWorker.start", "getTask.poll", "getTask.take"));
+			J + "ThreadPoolExecutor", Set.of("runWorker.lock", "runWorker.unlock", "runWorker.start", "getTask.poll", "getTask.take"));
 
 	/**
 	 * Exact number of hook sites per class, identical on JDK 17 and 21 (javap checked). Any other number
@@ -54,7 +54,8 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 			J + "SynchronousQueue", Map.of("put", 1, "offer", 2, "take", 1, "poll", 2),
 			J + "ScheduledThreadPoolExecutor$DelayedWorkQueue", Map.of("offer", 1, "finishPoll", 1, "setIndex", 1),
 			J + "ThreadPoolExecutor$Worker", Map.of("<init>", 1),
-			J + "ThreadPoolExecutor", Map.of("runWorker.run", 1, "runWorker.start", 1, "getTask.poll", 1, "getTask.take", 1));
+			J + "ThreadPoolExecutor", Map.of("runWorker.lock", 1, "runWorker.unlock", 3, "runWorker.start", 1,
+					"getTask.poll", 1, "getTask.take", 1));
 
 	private final String skipped;
 	/** Test only, "SimpleClass#site": leaves the first occurrence of one hook site uninstrumented. */
@@ -272,12 +273,29 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 		}
 	}
 
+	/** The local that receives getTask() in runWorker: the task bound by Worker.lock(). */
+	private static int taskSlot(MethodNode method) {
+		for (AbstractInsnNode instruction : method.instructions.toArray()) {
+			if (instruction instanceof MethodInsnNode call && call.name.equals("getTask")) {
+				for (AbstractInsnNode next = call.getNext(); next != null; next = next.getNext()) {
+					if (next.getOpcode() == Opcodes.ASTORE) return ((VarInsnNode) next).var;
+				}
+			}
+		}
+		throw new IllegalStateException("runWorker task variable not found");
+	}
+
 	private static void pool(MethodNode method, Sites sites) {
 		if (method.name.equals("runWorker")) {
 			for (AbstractInsnNode instruction : method.instructions.toArray()) {
-				if (instruction instanceof MethodInsnNode call && call.owner.equals("java/lang/Runnable")
-						&& call.name.equals("run") && call.desc.equals("()V")) {
-					if (sites.take("runWorker.run")) method.instructions.set(call, hook("run", "(Ljava/lang/Runnable;)V"));
+				// One owner from Worker.lock() to Worker.unlock(): beforeExecute, the task and afterExecute.
+				if (instruction instanceof MethodInsnNode call && call.owner.equals(J + "ThreadPoolExecutor$Worker")
+						&& call.desc.equals("()V")) {
+					if (call.name.equals("lock") && sites.take("runWorker.lock")) {
+						method.instructions.insert(call, list(load(taskSlot(method)), hook("enter", "(Ljava/lang/Runnable;)V")));
+					} else if (call.name.equals("unlock") && sites.take("runWorker.unlock")) {
+						method.instructions.insertBefore(call, hook("exit", "()V"));
+					}
 				}
 			}
 			if (sites.take("runWorker.start")) method.instructions.insert(list(load(1), hook("workerStart", "(" + OBJECT + ")V")));

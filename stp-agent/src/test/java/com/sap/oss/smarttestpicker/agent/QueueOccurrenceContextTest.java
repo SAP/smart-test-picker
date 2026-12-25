@@ -104,6 +104,11 @@ class QueueOccurrenceContextTest {
 				List.of("-Dstp.executor.queueOccurrence.testDropSite=ArrayBlockingQueue#bulkRemoveModified")));
 		CASES.put("dropped-site-sq-poll", new Expect(BOTH_WORKER, ONE_EACH, true, true,
 				List.of("-Dstp.executor.queueOccurrence.testDropSite=SynchronousQueue#poll")));
+		CASES.put("hook-throws-before", exact(owners("A", "directA,before", "B", "directB,before,worker,after"), Map.of("B", 1)));
+		CASES.put("hook-throws-task", exact(owners("A", "directA,before,fail,after", "B", "directB,before,worker,after"), Map.of("B", 1)));
+		CASES.put("hook-throws-after", exact(owners("A", "directA,before,fail,after", "B", "directB,before,worker,after"), Map.of("B", 1)));
+		CASES.put("terminated-by-a", exact(owners("A", "directA,worker,terminated"), Map.of("A", 1)));
+		CASES.put("priority-before-execute-by-a", new Expect(owners("A", "directA,worker,before,after"), Map.of("A", 2), true, true, List.of()));
 		CASES.put("unsupported-priority", new Expect(owners("A", "directA,worker"), Map.of("A", 1), true, true, List.of()));
 		CASES.put("unknown-occurrence", new Expect(owners("A", "directA"), Map.of(), false, false,
 				List.of("-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",

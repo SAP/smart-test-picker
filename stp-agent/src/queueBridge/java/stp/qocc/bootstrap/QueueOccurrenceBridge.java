@@ -253,15 +253,17 @@ public final class QueueOccurrenceBridge {
 		}
 	}
 
-	/** Replaces {@code task.run()} in runWorker. */
-	public static void run(Runnable task) {
+	private static final ThreadLocal<Runnable> RESTORE = new ThreadLocal<>();
+
+	/**
+	 * runWorker, directly after Worker.lock(): one owner for beforeExecute, the task and afterExecute.
+	 * PASS and an inactive mechanism leave the worker's context untouched.
+	 */
+	public static void enter(Runnable task) {
 		Object owner = PENDING.get();
 		PENDING.remove();
 		BiFunction<Object, Object, Runnable> handler = attach;
-		if (!active || owner == PASS || handler == null) {
-			task.run();
-			return;
-		}
+		if (!active || owner == PASS || handler == null) return;
 		Runnable restore = null;
 		INSIDE.set(Boolean.TRUE);
 		try {
@@ -277,16 +279,18 @@ public final class QueueOccurrenceBridge {
 		} finally {
 			INSIDE.remove();
 		}
+		if (restore != null) RESTORE.set(restore);
+	}
+
+	/** runWorker, before every Worker.unlock(); a no-op when nothing was activated. */
+	public static void exit() {
+		Runnable restore = RESTORE.get();
+		if (restore == null) return;
+		RESTORE.remove();
 		try {
-			task.run();
-		} finally {
-			if (restore != null) {
-				try {
-					restore.run();
-				} catch (Throwable ignored) {
-					// Restoration failures must not replace the task's own outcome.
-				}
-			}
+			restore.run();
+		} catch (Throwable ignored) {
+			// Restoration failures must not replace the task's own outcome.
 		}
 	}
 

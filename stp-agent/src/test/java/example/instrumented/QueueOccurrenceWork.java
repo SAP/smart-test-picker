@@ -29,6 +29,18 @@ public final class QueueOccurrenceWork {
 	public static void fail() {
 	}
 
+	/** Called by a pool's beforeExecute. */
+	public static void before() {
+	}
+
+	/** Called by a pool's afterExecute. */
+	public static void after() {
+	}
+
+	/** Called by a pool's terminated(). */
+	public static void terminated() {
+	}
+
 	/** Called by tasks that only fill a queue and are expected to be removed. */
 	public static void removed() {
 	}
