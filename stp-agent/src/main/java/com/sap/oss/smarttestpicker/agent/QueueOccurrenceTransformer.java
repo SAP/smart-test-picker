@@ -43,11 +43,59 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 			J + "ThreadPoolExecutor$Worker", Set.of("<init>"),
 			J + "ThreadPoolExecutor", Set.of("runWorker.run", "runWorker.start", "getTask.poll", "getTask.take"));
 
+	/**
+	 * Exact number of hook sites per class, identical on JDK 17 and 21 (javap checked). Any other number
+	 * means an unknown JDK shape: the class stays untransformed and the mechanism inactive.
+	 */
+	static final Map<String, Map<String, Integer>> COUNTS = Map.of(
+			J + "ArrayBlockingQueue", Map.of("enqueue", 1, "dequeue", 1, "removeAt", 1, "bulkRemoveModified", 2,
+					"circularClear", 1, "drainTo", 1),
+			J + "LinkedBlockingQueue", Map.of("enqueue", 1, "dequeue", 1),
+			J + "SynchronousQueue", Map.of("put", 1, "offer", 2, "take", 1, "poll", 2),
+			J + "ScheduledThreadPoolExecutor$DelayedWorkQueue", Map.of("offer", 1, "finishPoll", 1, "setIndex", 1),
+			J + "ThreadPoolExecutor$Worker", Map.of("<init>", 1),
+			J + "ThreadPoolExecutor", Map.of("runWorker.run", 1, "runWorker.start", 1, "getTask.poll", 1, "getTask.take", 1));
+
 	private final String skipped;
+	/** Test only, "SimpleClass#site": leaves the first occurrence of one hook site uninstrumented. */
+	private final String droppedSite;
 	private final Map<String, Set<String>> installed = new ConcurrentHashMap<>();
+	private final Map<String, Map<String, Integer>> found = new ConcurrentHashMap<>();
 
 	QueueOccurrenceTransformer(String skipped) {
+		this(skipped, null);
+	}
+
+	QueueOccurrenceTransformer(String skipped, String droppedSite) {
 		this.skipped = skipped == null || skipped.isBlank() ? null : skipped;
+		this.droppedSite = droppedSite == null || droppedSite.isBlank() ? null : droppedSite;
+	}
+
+	/** Hook sites found per class and site, for diagnostics. */
+	Map<String, Map<String, Integer>> found() {
+		return new TreeMap<>(found);
+	}
+
+	/** Collects installed sites; may decline one site for the dropped-site test. */
+	private static final class Sites {
+		final Set<String> names = new TreeSet<>();
+		final Map<String, Integer> counts = new TreeMap<>();
+		private String drop;
+
+		Sites(String drop) {
+			this.drop = drop;
+		}
+
+		/** True if the site may be instrumented; records it. */
+		boolean take(String site) {
+			if (site.equals(drop)) {
+				drop = null;
+				return false;
+			}
+			names.add(site);
+			counts.merge(site, 1, Integer::sum);
+			return true;
+		}
 	}
 
 	/** Required sites that were not installed, per class. Empty when the mechanism is complete. */
@@ -73,8 +121,9 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 			ClassReader reader = new ClassReader(bytes);
 			ClassNode node = new ClassNode(Opcodes.ASM9);
 			reader.accept(node, 0);
-			Set<String> sites = new TreeSet<>();
 			String simple = name.substring(J.length());
+			Sites sites = new Sites(droppedSite != null && droppedSite.startsWith(simple + "#")
+					? droppedSite.substring(simple.length() + 1) : null);
 			for (MethodNode method : node.methods) {
 				switch (simple) {
 					case "ArrayBlockingQueue" -> arrayQueue(name, method, sites);
@@ -86,8 +135,15 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 					default -> { }
 				}
 			}
-			installed.put(name, Set.copyOf(sites));
-			if (sites.isEmpty()) return null;
+			found.put(name, Map.copyOf(sites.counts));
+			if (!sites.counts.equals(COUNTS.get(name))) {
+				installed.put(name, Set.of());
+				System.err.println("[stp-queue-occurrence] unexpected shape of " + name + ": found=" + sites.counts
+						+ " expected=" + new TreeMap<>(COUNTS.get(name)));
+				return null;
+			}
+			installed.put(name, Set.copyOf(sites.names));
+			if (sites.names.isEmpty()) return null;
 			ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
 			node.accept(writer);
 			return writer.toByteArray();
@@ -112,43 +168,43 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 		return result;
 	}
 
-	private static void arrayQueue(String owner, MethodNode method, Set<String> sites) {
+	private static void arrayQueue(String owner, MethodNode method, Sites sites) {
 		FieldInsnNode items = new FieldInsnNode(Opcodes.GETFIELD, owner, "items", OBJECTS);
 		switch (method.name) {
 			case "enqueue" -> {
+				if (!sites.take("enqueue")) return;
 				method.instructions.insert(list(load(0), items, load(0),
 						new FieldInsnNode(Opcodes.GETFIELD, owner, "putIndex", "I"), load(1),
 						hook("abqPut", "(" + OBJECTS + "I" + OBJECT + ")V")));
-				sites.add("enqueue");
 			}
 			case "dequeue" -> {
+				if (!sites.take("dequeue")) return;
 				method.instructions.insert(list(load(0), items, load(0),
 						new FieldInsnNode(Opcodes.GETFIELD, owner, "takeIndex", "I"),
 						hook("abqTake", "(" + OBJECTS + "I)V")));
-				sites.add("dequeue");
 			}
 			case "removeAt" -> {
+				if (!sites.take("removeAt")) return;
 				method.instructions.insert(list(load(0), items, load(0),
 						new FieldInsnNode(Opcodes.GETFIELD, owner, "takeIndex", "I"), load(0),
 						new FieldInsnNode(Opcodes.GETFIELD, owner, "putIndex", "I"), new VarInsnNode(Opcodes.ILOAD, 1),
 						hook("abqRemoveAt", "(" + OBJECTS + "III)V")));
-				sites.add("removeAt");
 			}
 			case "bulkRemoveModified" -> {
 				for (AbstractInsnNode instruction : method.instructions.toArray()) {
 					if (instruction.getOpcode() == Opcodes.AALOAD && instruction.getNext() != null
 							&& instruction.getNext().getOpcode() == Opcodes.AASTORE) {
+						if (!sites.take("bulkRemoveModified")) continue;
 						method.instructions.remove(instruction.getNext());
 						method.instructions.set(instruction, hook("abqMove", "(" + OBJECTS + "I" + OBJECTS + "I)V"));
-						sites.add("bulkRemoveModified");
 					}
 				}
 			}
 			case "circularClear", "drainTo" -> {
 				for (AbstractInsnNode instruction : method.instructions.toArray()) {
 					if (instruction.getOpcode() == Opcodes.AASTORE) {
+						if (!sites.take(method.name)) continue;
 						method.instructions.set(instruction, hook("abqStore", "(" + OBJECTS + "I" + OBJECT + ")V"));
-						sites.add(method.name);
 					}
 				}
 			}
@@ -156,13 +212,14 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 		}
 	}
 
-	private static void linkedQueue(String owner, MethodNode method, Set<String> sites) {
+	private static void linkedQueue(String owner, MethodNode method, Sites sites) {
 		String node = owner + "$Node";
 		if (method.name.equals("enqueue")) {
+			if (!sites.take("enqueue")) return;
 			method.instructions.insert(list(load(1), load(1), new FieldInsnNode(Opcodes.GETFIELD, node, "item", OBJECT),
 					hook("nodePut", "(" + OBJECT + OBJECT + ")V")));
-			sites.add("enqueue");
 		} else if (method.name.equals("dequeue")) {
+			if (!sites.take("dequeue")) return;
 			InsnList prefix = new InsnList();
 			for (int i = 0; i < 2; i++) {
 				prefix.add(load(0));
@@ -172,73 +229,68 @@ final class QueueOccurrenceTransformer implements ClassFileTransformer {
 			prefix.add(new FieldInsnNode(Opcodes.GETFIELD, node, "item", OBJECT));
 			prefix.add(hook("nodeTake", "(" + OBJECT + OBJECT + ")V"));
 			method.instructions.insert(prefix);
-			sites.add("dequeue");
 		}
 	}
 
-	private static void synchronousQueue(MethodNode method, Set<String> sites) {
+	private static void synchronousQueue(MethodNode method, Sites sites) {
 		if ((method.access & Opcodes.ACC_PUBLIC) == 0) return;
 		if ((method.name.equals("put") || method.name.equals("offer")) && method.desc.startsWith("(" + OBJECT)) {
+			if (!sites.take(method.name)) return;
 			method.instructions.insert(list(load(1), hook("seal", "(" + OBJECT + ")" + OBJECT),
 					new VarInsnNode(Opcodes.ASTORE, 1)));
-			sites.add(method.name);
 		} else if ((method.name.equals("take") || method.name.equals("poll")) && method.desc.endsWith(")" + OBJECT)) {
 			for (AbstractInsnNode instruction : method.instructions.toArray()) {
 				if (instruction.getOpcode() == Opcodes.ARETURN) {
+					if (!sites.take(method.name)) continue;
 					method.instructions.insertBefore(instruction, hook("unseal", "(" + OBJECT + ")" + OBJECT));
-					sites.add(method.name);
 				}
 			}
 		}
 	}
 
-	private static void delayedQueue(MethodNode method, Set<String> sites) {
+	private static void delayedQueue(MethodNode method, Sites sites) {
 		if (method.name.equals("offer") && method.desc.equals("(Ljava/lang/Runnable;)Z")) {
-			method.instructions.insert(list(load(1), hook("scheduledPut", "(" + OBJECT + ")V")));
-			sites.add("offer");
+			if (sites.take("offer")) method.instructions.insert(list(load(1), hook("scheduledPut", "(" + OBJECT + ")V")));
 		} else if (method.name.equals("finishPoll")) {
-			method.instructions.insert(list(load(1), hook("scheduledTake", "(" + OBJECT + ")V")));
-			sites.add("finishPoll");
+			if (sites.take("finishPoll")) method.instructions.insert(list(load(1), hook("scheduledTake", "(" + OBJECT + ")V")));
 		} else if (method.name.equals("setIndex")) {
+			if (!sites.take("setIndex")) return;
 			boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
 			method.instructions.insert(list(load(isStatic ? 0 : 1), new VarInsnNode(Opcodes.ILOAD, isStatic ? 1 : 2),
 					hook("scheduledIndex", "(" + OBJECT + "I)V")));
-			sites.add("setIndex");
 		}
 	}
 
-	private static void worker(MethodNode method, Set<String> sites) {
+	private static void worker(MethodNode method, Sites sites) {
 		if (!method.name.equals("<init>")) return;
 		for (AbstractInsnNode instruction : method.instructions.toArray()) {
 			if (instruction.getOpcode() == Opcodes.INVOKESPECIAL) {
-				method.instructions.insert(instruction, list(load(0), load(2), hook("worker", "(" + OBJECT + OBJECT + ")V")));
-				sites.add("<init>");
+				if (sites.take("<init>")) method.instructions.insert(instruction, list(load(0), load(2),
+						hook("worker", "(" + OBJECT + OBJECT + ")V")));
 				return;
 			}
 		}
 	}
 
-	private static void pool(MethodNode method, Set<String> sites) {
+	private static void pool(MethodNode method, Sites sites) {
 		if (method.name.equals("runWorker")) {
 			for (AbstractInsnNode instruction : method.instructions.toArray()) {
 				if (instruction instanceof MethodInsnNode call && call.owner.equals("java/lang/Runnable")
 						&& call.name.equals("run") && call.desc.equals("()V")) {
-					method.instructions.set(call, hook("run", "(Ljava/lang/Runnable;)V"));
-					sites.add("runWorker.run");
+					if (sites.take("runWorker.run")) method.instructions.set(call, hook("run", "(Ljava/lang/Runnable;)V"));
 				}
 			}
-			method.instructions.insert(list(load(1), hook("workerStart", "(" + OBJECT + ")V")));
-			sites.add("runWorker.start");
+			if (sites.take("runWorker.start")) method.instructions.insert(list(load(1), hook("workerStart", "(" + OBJECT + ")V")));
 		} else if (method.name.equals("getTask")) {
 			for (AbstractInsnNode instruction : method.instructions.toArray()) {
 				if (instruction instanceof MethodInsnNode call && call.owner.equals(J + "BlockingQueue")
 						&& (call.name.equals("poll") || call.name.equals("take"))) {
+					if (!sites.take("getTask." + call.name)) continue;
 					method.instructions.insertBefore(call, hook("clearTaken", "()V"));
 					// The private workQueue field, not getQueue(): no overridable application code in the worker loop.
 					method.instructions.insert(call, list(new InsnNode(Opcodes.DUP), load(0),
 							new FieldInsnNode(Opcodes.GETFIELD, J + "ThreadPoolExecutor", "workQueue", "L" + J + "BlockingQueue;"),
 							new InsnNode(Opcodes.SWAP), hook("bind", "(" + OBJECT + OBJECT + ")V")));
-					sites.add("getTask." + call.name);
 				}
 			}
 		}

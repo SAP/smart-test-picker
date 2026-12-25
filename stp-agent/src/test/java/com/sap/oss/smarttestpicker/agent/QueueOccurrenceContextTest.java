@@ -99,6 +99,11 @@ class QueueOccurrenceContextTest {
 			CASES.put("activation-failure-" + factory + "-both", new Expect(owners("A", "directA,worker", "B", "directB"), Map.of(),
 					false, false, List.of("-Dstp.executor.queueOccurrence.testFailActivation=both")));
 		}
+		// One of two identical hook sites missing: the mechanism must stay inactive and call sites wrap.
+		CASES.put("dropped-site-abq-bulk", new Expect(BOTH_WORKER, ONE_EACH, true, true,
+				List.of("-Dstp.executor.queueOccurrence.testDropSite=ArrayBlockingQueue#bulkRemoveModified")));
+		CASES.put("dropped-site-sq-poll", new Expect(BOTH_WORKER, ONE_EACH, true, true,
+				List.of("-Dstp.executor.queueOccurrence.testDropSite=SynchronousQueue#poll")));
 		CASES.put("unsupported-priority", new Expect(owners("A", "directA,worker"), Map.of("A", 1), true, true, List.of()));
 		CASES.put("unknown-occurrence", new Expect(owners("A", "directA"), Map.of(), false, false,
 				List.of("-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",
@@ -143,7 +148,9 @@ class QueueOccurrenceContextTest {
 		Path log = out.resolve("process.log");
 		assertEquals(0, run(command, log), () -> read(log));
 
-		assertEquals(read(plain.resolve("behavior.txt")), read(out.resolve("behavior.txt")), "application behaviour");
+		boolean inactive = expect.properties().stream().anyMatch(property -> property.contains(".testDropSite="));
+		// An inactive mechanism behaves as main: wrapped tasks replace queued references.
+		if (!inactive) assertEquals(read(plain.resolve("behavior.txt")), read(out.resolve("behavior.txt")), "application behaviour");
 		assertEquals("wrapped=false\n", read(plain.resolve("wrapping.txt")));
 		assertEquals("wrapped=" + expect.wrapped() + "\n", read(out.resolve("wrapping.txt")), "call-site wrapping");
 
@@ -168,7 +175,8 @@ class QueueOccurrenceContextTest {
 				"worker hits owned by " + owner));
 		String processLog = read(log);
 		assertTrue(processLog.contains("LOADED_AGENT=" + agent.toUri().toURL()), processLog);
-		assertTrue(processLog.contains("[stp-queue-occurrence] hooks=active loadedBefore=" + preload), processLog);
+		assertTrue(processLog.contains(inactive ? "[stp-queue-occurrence] hooks=inactive"
+				: "[stp-queue-occurrence] hooks=active loadedBefore=" + preload), processLog);
 
 		Path pairs = Files.createDirectories(out.resolve("pairs"));
 		Files.copy(fragmentFile, pairs.resolve("fragment-queue.json"));

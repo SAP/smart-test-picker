@@ -92,6 +92,7 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-scheduled" -> releases(scheduled());
 			case "consumer-releases" -> consumerReleases();
 			case "no-application-calls" -> noApplicationCalls();
+			case "dropped-site-abq-bulk", "dropped-site-sq-poll" -> sameAccepted();
 			case "activation-failure-plain-first", "activation-failure-plain-both" -> activationFailure(false);
 			case "activation-failure-runnable-first", "activation-failure-runnable-both" -> activationFailure(true);
 			case "unsupported-priority" -> unsupportedPriority();

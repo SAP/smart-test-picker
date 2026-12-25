@@ -72,7 +72,8 @@ final class QueueOccurrenceSupport {
 			if (QueueOccurrenceTransformer.REQUIRED.containsKey(internal)) loaded.add(internal);
 		}
 		String skipped = System.getProperty(PROPERTY + ".testSkipHook");
-		QueueOccurrenceTransformer transformer = new QueueOccurrenceTransformer(skipped);
+		QueueOccurrenceTransformer transformer = new QueueOccurrenceTransformer(skipped,
+				System.getProperty(PROPERTY + ".testDropSite"));
 		instrumentation.addTransformer(transformer, true);
 		List<Class<?>> retransform = new ArrayList<>();
 		for (String type : QueueOccurrenceTransformer.REQUIRED.keySet()) {
@@ -95,7 +96,7 @@ final class QueueOccurrenceSupport {
 		System.err.println("[stp-queue-occurrence] hooks=" + (complete ? "active" : "inactive")
 				+ " loadedBefore=" + (loaded.size() == QueueOccurrenceTransformer.REQUIRED.size())
 				+ " loaded=" + new java.util.TreeSet<>(loaded) + " retransformed=" + retransform.size()
-				+ " missing=" + missing + (simulatedGap ? " testSkipHook=" + skipped : "")
+				+ " missing=" + missing + " found=" + transformer.found() + (simulatedGap ? " testSkipHook=" + skipped : "")
 				+ " bridgeLoader=" + bridge.getClassLoader());
 	}
 
