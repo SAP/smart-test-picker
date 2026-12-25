@@ -1003,14 +1003,14 @@ public final class QueueOccurrenceFixtureMain {
 				references.add(new WeakReference<>(task));
 				pool.execute(task);
 			});
-			raw.offer("data-1");
+			check(raw.offer("data-1"), "data-1 queued");
 			b.run(() -> {
 				Marked task = new Marked(done);
 				references.add(new WeakReference<>(task));
 				pool.execute(task);
 			});
-			raw.offer("data-2");
-			raw.offer("data-3");
+			check(raw.offer("data-2"), "data-2 queued");
+			check(raw.offer("data-3"), "data-3 queued");
 			fact("interiorDataRemoved", raw.remove("data-1"));
 			fact("bulkDataRemoved", raw.removeIf(element -> element instanceof String));
 			fact("remaining", queue.size());

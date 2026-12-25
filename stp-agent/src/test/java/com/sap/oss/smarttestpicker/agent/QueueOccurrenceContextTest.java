@@ -51,6 +51,7 @@ class QueueOccurrenceContextTest {
 	}
 
 	static Map<String, Set<String>> owners(Object... pairs) {
+		if (pairs.length % 2 != 0) throw new IllegalArgumentException("owner/method pairs expected: " + pairs.length);
 		Map<String, Set<String>> result = new LinkedHashMap<>();
 		for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], Set.of(((String) pairs[i + 1]).split(",")));
 		return result;
@@ -226,7 +227,8 @@ class QueueOccurrenceContextTest {
 		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 		Path sources = out.resolve("sources.txt");
 		Files.writeString(sources, classes + "\n");
-		List<String> command = new ArrayList<>(List.of(java, "-Xverify:all",
+		// Explicitly off: a command-line property overrides one inherited through JAVA_TOOL_OPTIONS.
+		List<String> command = new ArrayList<>(List.of(java, "-Xverify:all", "-Dstp.executor.queueOccurrence=false",
 				"-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",
 				"-Dstp.executor.queueOccurrence.testDropSite=ArrayBlockingQueue#bulkRemoveModified",
 				"-Dstp.executor.queueOccurrence.testForceNoWrap=true",
