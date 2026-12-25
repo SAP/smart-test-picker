@@ -67,7 +67,10 @@ final class QueueOccurrenceSupport {
 			if (bytes == null) throw new IllegalStateException("queue occurrence bridge resource is missing");
 			Files.copy(bytes, jar, StandardCopyOption.REPLACE_EXISTING);
 		}
-		instrumentation.appendToBootstrapClassLoaderSearch(new JarFile(jar.toFile()));
+		// The JDK keeps only the archive path (JDK 17 and 21: jarfile.getName()), so the handle can be closed.
+		try (JarFile archive = new JarFile(jar.toFile())) {
+			instrumentation.appendToBootstrapClassLoaderSearch(archive);
+		}
 		Class<?> bridge = Class.forName(BRIDGE, true, null);
 		Module base = Object.class.getModule();
 		instrumentation.redefineModule(base, Set.of(bridge.getModule()), Map.of(),
@@ -78,8 +81,8 @@ final class QueueOccurrenceSupport {
 		workQueue.setAccessible(true);
 
 		boolean preload = Boolean.getBoolean(PROPERTY + ".preload");
-		List<Class<?>> targets = new ArrayList<>();
-		if (preload) for (String type : QueueOccurrenceTransformer.REQUIRED.keySet()) targets.add(load(type, true));
+		// Loaded for their side effect only: the retransformation path below.
+		if (preload) for (String type : QueueOccurrenceTransformer.REQUIRED.keySet()) load(type, true);
 		Set<String> loaded = new HashSet<>();
 		for (Class<?> type : instrumentation.getAllLoadedClasses()) {
 			String internal = type.getName().replace('.', '/');
