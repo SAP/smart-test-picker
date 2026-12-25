@@ -47,4 +47,4 @@ before the transformer (retransformation path). `.testSkipHook=<class suffix>` s
 keeping the mechanism active, `.testDropSite=<SimpleClass>#<site>` leaves one hook site out,
 `.testForceNoWrap=true` disables call-site wrapping for every receiver and
 `.testFailActivation=first|both` makes owner activations fail. They are read only while the feature
-flag is on.
+flag is on. Setting any of the four `.test*` properties prints one warning line, also without the flag.

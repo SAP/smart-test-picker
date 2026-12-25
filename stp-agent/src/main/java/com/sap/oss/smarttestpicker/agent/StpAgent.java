@@ -27,6 +27,7 @@ public final class StpAgent {
 		try {
 			if (configuration.instrumentationEnabled()) {
 				boolean queueOccurrence = QueueOccurrenceSupport.enabled();
+				QueueOccurrenceSupport.warnTestProperties(queueOccurrence);
 				if (queueOccurrence) {
 					try {
 						QueueOccurrenceSupport.install(instrumentation, runtime.runtimeContext());

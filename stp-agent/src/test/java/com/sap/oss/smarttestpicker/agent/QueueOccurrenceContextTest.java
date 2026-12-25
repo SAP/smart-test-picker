@@ -9,6 +9,7 @@ import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageFrag
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableCoverageMapCodec;
 import com.sap.oss.smarttestpicker.coverage.serialization.ExecutableShardAssignmentCodec;
 import example.fixture.QueueOccurrenceFixtureMain;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -185,6 +186,8 @@ class QueueOccurrenceContextTest {
 				"worker hits owned by " + owner));
 		String processLog = read(log);
 		assertTrue(processLog.contains("LOADED_AGENT=" + agent.toUri().toURL()), processLog);
+		boolean testProperties = expect.properties().stream().anyMatch(property -> property.contains(".test"));
+		assertEquals(testProperties ? 1 : 0, warnings(processLog), "one warning line for test-only properties\n" + processLog);
 		assertTrue(processLog.contains(inactive ? "[stp-queue-occurrence] hooks=inactive"
 				: "[stp-queue-occurrence] hooks=active loadedBefore=" + preload), processLog);
 
@@ -211,6 +214,49 @@ class QueueOccurrenceContextTest {
 			assertNotEquals(0, joined);
 			assertFalse(Files.exists(map), "no map for unknown ownership");
 		}
+	}
+
+	/** Test-only properties must have no effect while the feature flag is off; one warning line is printed. */
+	@Test
+	void testOnlyPropertiesHaveNoEffectWithoutTheFlag() throws Exception {
+		Path out = Files.createDirectories(temporary.resolve("test-properties-flag-off"));
+		Path agent = Path.of(System.getProperty("stp.agent.jar")).toAbsolutePath();
+		Path cli = Path.of(System.getProperty("stp.test.cli.jar")).toAbsolutePath();
+		Path classes = Path.of(QueueOccurrenceFixtureMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+		String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path sources = out.resolve("sources.txt");
+		Files.writeString(sources, classes + "\n");
+		List<String> command = new ArrayList<>(List.of(java, "-Xverify:all",
+				"-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",
+				"-Dstp.executor.queueOccurrence.testDropSite=ArrayBlockingQueue#bulkRemoveModified",
+				"-Dstp.executor.queueOccurrence.testForceNoWrap=true",
+				"-Dstp.executor.queueOccurrence.testFailActivation=both",
+				"-javaagent:" + agent + "=schemaVersion=3;executionTarget=gradle::test;revision=fixture;shardId=queue;"
+						+ "runId=queue;includes=example.instrumented.;requireInstrumentation=true;productionSourcesFile=" + sources
+						+ ";output=" + out.resolve("diagnostic.json") + ";fragmentOutput=" + out.resolve("fragment.json"),
+				"-cp", classes + System.getProperty("path.separator") + agent, QueueOccurrenceFixtureMain.class.getName(),
+				"unknown-occurrence", out.toString()));
+		Path log = out.resolve("process.log");
+		assertEquals(0, run(command, log), () -> read(log));
+		String processLog = read(log);
+		assertEquals(1, warnings(processLog), processLog);
+		assertFalse(processLog.contains("[stp-queue-occurrence] hooks="), "mechanism must not be installed");
+		assertEquals("wrapped=true\n", read(out.resolve("wrapping.txt")), "call-site wrapping as on main");
+		var fragment = new ExecutableCoverageFragmentCodec().deserialize(Files.readAllBytes(out.resolve("fragment.json")));
+		assertTrue(fragment.collectionCompleted(), read(out.resolve("diagnostic.json")));
+		assertEquals(methods(Set.of("directA", "worker")), fragment.tests().get(
+				ExecutableTestIdentity.parse("gradle::test::fixture.QueueTests#A")).coveredMethods());
+		Path pairs = Files.createDirectories(out.resolve("pairs"));
+		Files.copy(out.resolve("fragment.json"), pairs.resolve("fragment-queue.json"));
+		Files.write(pairs.resolve("tests-queue.json"), new ExecutableShardAssignmentCodec().serialize(
+				new ExecutableShardAssignment(1, fragment.revision(), fragment.shardId(),
+						Set.of(ExecutableTestIdentity.parse("gradle::test::fixture.QueueTests#A")))));
+		assertEquals(0, run(List.of(java, "-jar", cli.toString(), "join-fragments", "--dir", pairs.toString(),
+				"--expected-shards", "1", "--output", out.resolve("map.json.gz").toString()), out.resolve("join.log")));
+	}
+
+	static int warnings(String log) {
+		return (int) log.lines().filter(line -> line.startsWith("[stp-queue-occurrence] WARNING")).count();
 	}
 
 	static Set<MethodIdentity> methods(Set<String> names) {

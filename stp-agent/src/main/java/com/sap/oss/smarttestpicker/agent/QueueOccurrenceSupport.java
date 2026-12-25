@@ -42,6 +42,20 @@ final class QueueOccurrenceSupport {
 		if (installed) QueueOccurrenceBridgeLink.reportFailures(context);
 	}
 
+	/** Properties that exist only for the agent's own tests. */
+	static final List<String> TEST_PROPERTIES = List.of(".testSkipHook", ".testDropSite", ".testForceNoWrap",
+			".testFailActivation");
+
+	/** One warning line when any test-only property is set. Without the feature flag they are not read. */
+	static void warnTestProperties(boolean enabled) {
+		List<String> set = new ArrayList<>();
+		for (String suffix : TEST_PROPERTIES) if (System.getProperty(PROPERTY + suffix) != null) set.add(PROPERTY + suffix);
+		if (set.isEmpty()) return;
+		System.err.println("[stp-queue-occurrence] WARNING test-only properties set: " + set + (enabled
+				? "; they deliberately break collection and must not be used for real coverage maps"
+				: "; ignored because " + PROPERTY + " is not true"));
+	}
+
 	static boolean enabled() {
 		return Boolean.getBoolean(PROPERTY);
 	}
