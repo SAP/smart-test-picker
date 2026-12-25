@@ -185,7 +185,18 @@ public final class QueueOccurrenceFixtureMain {
 	}
 
 	static void finish(ExecutorService pool) throws Exception {
-		Future<Boolean> clean = pool.submit(() -> CONTEXT == null || CONTEXT.currentTest().isEmpty());
+		Callable<Boolean> check = () -> CONTEXT == null || CONTEXT.currentTest().isEmpty();
+		Future<Boolean> clean = null;
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+		while (clean == null) {
+			try {
+				clean = pool.submit(check);
+			} catch (RejectedExecutionException busy) {
+				// A bounded pool whose only worker has not yet returned to its queue (cached reuse).
+				check(System.nanoTime() < deadline, "worker returned to its queue");
+				Thread.onSpinWait();
+			}
+		}
 		fact("workerReuseClean", clean.get(15, TimeUnit.SECONDS));
 		pool.shutdown();
 		check(pool.awaitTermination(15, TimeUnit.SECONDS), "terminated");
