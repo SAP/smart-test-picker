@@ -19,10 +19,29 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// Opt-in queue occurrence experiment. The bridge is appended to the bootstrap search path at
+// runtime, so it is embedded as an opaque resource and never as a class of the agent archive.
+sourceSets {
+    queueBridge {
+        java.srcDir 'src/queueBridge/java'
+    }
+}
+tasks.register('queueBridgeJar', Jar) {
+    from sourceSets.queueBridge.output
+    archiveFileName = 'queue-occurrence-bridge.jar'
+    destinationDirectory = layout.buildDirectory.dir('queue-bridge')
+}
+tasks.register('prepareQueueBridge', Copy) {
+    from tasks.named('queueBridgeJar')
+    into layout.buildDirectory.dir('queue-bridge-resource/stp-queue-occurrence')
+    rename { 'bridge.bin' }
+}
+
 dependencies {
     legacyGsonFixture 'com.google.code.gson:gson:2.2.4'
     implementation project(':stp-runtime')
     compileOnly project(':stp-junit-adapter')
+    compileOnly sourceSets.queueBridge.output
     implementation 'org.ow2.asm:asm:9.8'
     implementation 'org.ow2.asm:asm-tree:9.8'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.9.3'
@@ -34,6 +53,8 @@ dependencies {
 
 tasks.named('shadowJar') {
     dependsOn ':stp-junit-adapter:classes'
+    dependsOn tasks.named('prepareQueueBridge')
+    from(layout.buildDirectory.dir('queue-bridge-resource'))
     archiveFileName = 'stp-agent.jar'
     destinationDirectory = layout.buildDirectory.dir('libs')
     archiveClassifier = ''
@@ -50,7 +71,7 @@ tasks.named('shadowJar') {
                 'Premain-Class': 'com.sap.oss.smarttestpicker.agent.StpAgent',
                 'Implementation-Version': project.version,
                 'Can-Redefine-Classes': 'false',
-                'Can-Retransform-Classes': 'false'
+                'Can-Retransform-Classes': 'true'
         )
     }
 }

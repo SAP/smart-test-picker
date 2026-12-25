@@ -85,6 +85,45 @@ public final class RuntimeContextService {
 		};
 	}
 
+	private static final Object UNKNOWN_QUEUE_OWNER = new Object();
+	private static final ForkJoinOwner NO_OWNER = new ForkJoinOwner(null, null, null);
+
+	/**
+	 * Queue occurrence experiment: the complete owner snapshot (test, container, shared setup) of the
+	 * submitting thread, null when it has none. Runs under JDK queue locks: thread-local reads only.
+	 */
+	public Object captureQueueOwner() {
+		ForkJoinContexts.Execution execution = forkJoinExecution.get();
+		if (execution != null && execution.ambiguous) return UNKNOWN_QUEUE_OWNER;
+		ForkJoinOwner owner = captureForkJoinOwner();
+		return owner.test() == null && owner.container() == null && owner.sharedSetup() == null ? null : owner;
+	}
+
+	/** Activates a captured queue owner around one worker execution; null means no owner. */
+	public Runnable attachQueueOwner(Object owner, Object task) {
+		if (owner == UNKNOWN_QUEUE_OWNER) return attachQueueUnknown(task);
+		return attachForkJoin(owner instanceof ForkJoinOwner value ? value : NO_OWNER, null, task);
+	}
+
+	/** An unidentified occurrence: hits are unattributed and the first one is a setup error. */
+	public Runnable attachQueueUnknown(Object task) {
+		var execution = new ForkJoinContexts.Execution(NO_OWNER, "queue occurrence unknown for "
+				+ task.getClass().getName());
+		return attachForkJoin(NO_OWNER, execution, task);
+	}
+
+	/** An explicitly captured wrapper inside an unidentified occurrence keeps its own owner. */
+	private ForkJoinContexts.Execution suspendUnknown() {
+		ForkJoinContexts.Execution execution = forkJoinExecution.get();
+		if (execution == null || execution.unknownOccurrence == null) return null;
+		forkJoinExecution.remove();
+		return execution;
+	}
+
+	private void resumeUnknown(ForkJoinContexts.Execution execution) {
+		if (execution != null) forkJoinExecution.set(execution);
+	}
+
 	void forkJoinIncomplete(String detail) {
 		recordUnsupportedSetup(SetupDiagnostic.Kind.ASYNC_SETUP_UNSUPPORTED, null, "ForkJoinTask: " + detail);
 	}
@@ -257,25 +296,29 @@ public final class RuntimeContextService {
 	private void runWith(ContainerIdentity container, Runnable task) {
 		ContainerIdentity previous = capturedContainer.get();
 		capturedContainer.set(container);
-		try { task.run(); } finally { restoreContainer(previous); }
+		ForkJoinContexts.Execution unknown = suspendUnknown();
+		try { task.run(); } finally { restoreContainer(previous); resumeUnknown(unknown); }
 	}
 
 	private <V> V callWith(ContainerIdentity container, Callable<V> task) throws Exception {
 		ContainerIdentity previous = capturedContainer.get();
 		capturedContainer.set(container);
-		try { return task.call(); } finally { restoreContainer(previous); }
+		ForkJoinContexts.Execution unknown = suspendUnknown();
+		try { return task.call(); } finally { restoreContainer(previous); resumeUnknown(unknown); }
 	}
 
 	private <V> V supplyWith(ContainerIdentity container, Supplier<V> task) {
 		ContainerIdentity previous = capturedContainer.get();
 		capturedContainer.set(container);
-		try { return task.get(); } finally { restoreContainer(previous); }
+		ForkJoinContexts.Execution unknown = suspendUnknown();
+		try { return task.get(); } finally { restoreContainer(previous); resumeUnknown(unknown); }
 	}
 
 	private <T, R> R applyWith(ContainerIdentity container, Function<T, R> task, T value) {
 		ContainerIdentity previous = capturedContainer.get();
 		capturedContainer.set(container);
-		try { return task.apply(value); } finally { restoreContainer(previous); }
+		ForkJoinContexts.Execution unknown = suspendUnknown();
+		try { return task.apply(value); } finally { restoreContainer(previous); resumeUnknown(unknown); }
 	}
 
 	private void restoreContainer(ContainerIdentity previous) {
@@ -287,6 +330,7 @@ public final class RuntimeContextService {
 	}
 
 	private void runWith(TestExecutionContext captured, Runnable task) {
+		ForkJoinContexts.Execution unknown = suspendUnknown();
 		TestExecutionContext previous = installCaptured(captured, task);
 		TestIdentity previousFinished = lastFinished.get();
 		lastFinished.remove();
@@ -294,10 +338,12 @@ public final class RuntimeContextService {
 			task.run();
 		} finally {
 			restore(previous, previousFinished, task);
+			resumeUnknown(unknown);
 		}
 	}
 
 	private <V> V callWith(TestExecutionContext captured, Callable<V> task) throws Exception {
+		ForkJoinContexts.Execution unknown = suspendUnknown();
 		TestExecutionContext previous = installCaptured(captured, task);
 		TestIdentity previousFinished = lastFinished.get();
 		lastFinished.remove();
@@ -305,10 +351,12 @@ public final class RuntimeContextService {
 			return task.call();
 		} finally {
 			restore(previous, previousFinished, task);
+			resumeUnknown(unknown);
 		}
 	}
 
 	private <V> V supplyWith(TestExecutionContext captured, Supplier<V> task) {
+		ForkJoinContexts.Execution unknown = suspendUnknown();
 		TestExecutionContext previous = installCaptured(captured, task);
 		TestIdentity previousFinished = lastFinished.get();
 		lastFinished.remove();
@@ -316,10 +364,12 @@ public final class RuntimeContextService {
 			return task.get();
 		} finally {
 			restore(previous, previousFinished, task);
+			resumeUnknown(unknown);
 		}
 	}
 
 	private <T, R> R applyWith(TestExecutionContext captured, Function<T, R> task, T value) {
+		ForkJoinContexts.Execution unknown = suspendUnknown();
 		TestExecutionContext previous = installCaptured(captured, task);
 		TestIdentity previousFinished = lastFinished.get();
 		lastFinished.remove();
@@ -327,6 +377,7 @@ public final class RuntimeContextService {
 			return task.apply(value);
 		} finally {
 			restore(previous, previousFinished, task);
+			resumeUnknown(unknown);
 		}
 	}
 
@@ -392,6 +443,12 @@ public final class RuntimeContextService {
 		Objects.requireNonNull(event, "event");
 		ForkJoinContexts.Execution execution = forkJoinExecution.get();
 		if (execution != null && execution.ambiguous) {
+			if (execution.unknownOccurrence != null && !execution.reported
+					&& event instanceof com.sap.oss.smarttestpicker.runtime.model.MethodHitEvent method) {
+				execution.reported = true;
+				recordUnsupportedSetup(SetupDiagnostic.Kind.ASYNC_SETUP_UNSUPPORTED, method.method(),
+						execution.unknownOccurrence);
+			}
 			aggregator.recordUnattributed(UnattributedReason.UNKNOWN_CONTEXT, event);
 			return;
 		}

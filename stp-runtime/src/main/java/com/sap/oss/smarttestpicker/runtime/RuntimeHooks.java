@@ -44,6 +44,34 @@ public final class RuntimeHooks {
 		}
 	}
 
+	private static volatile java.util.function.Predicate<Object> directReceiver;
+
+	/** Opt-in queue occurrence experiment: receivers that carry the owner on the JDK queue occurrence. */
+	public static void installDirectReceiverPolicy(java.util.function.Predicate<Object> policy) {
+		directReceiver = policy;
+	}
+
+	/** Passes the original task to receivers covered by queue occurrence context; wraps all others. */
+	public static Runnable wrapFor(Object executor, Runnable task) {
+		java.util.function.Predicate<Object> policy = directReceiver;
+		try {
+			if (policy != null && task != null && policy.test(executor)) return task;
+		} catch (Throwable ignored) {
+			// Fall back to the existing wrapping.
+		}
+		return wrap(task);
+	}
+
+	public static <V> Callable<V> wrapFor(Object executor, Callable<V> task) {
+		java.util.function.Predicate<Object> policy = directReceiver;
+		try {
+			if (policy != null && task != null && policy.test(executor)) return task;
+		} catch (Throwable ignored) {
+			// Fall back to the existing wrapping.
+		}
+		return wrap(task);
+	}
+
 	public static <V> Callable<V> wrap(Callable<V> task) {
 		if (task == null) return null;
 		try {
@@ -98,22 +126,22 @@ public final class RuntimeHooks {
 
 	public static ScheduledFuture<?> schedule(ScheduledExecutorService executor, Runnable task,
 			long delay, TimeUnit unit) {
-		return executor.schedule(wrap(task), delay, unit);
+		return executor.schedule(wrapFor(executor, task), delay, unit);
 	}
 
 	public static <V> ScheduledFuture<V> schedule(ScheduledExecutorService executor, Callable<V> task,
 			long delay, TimeUnit unit) {
-		return executor.schedule(wrap(task), delay, unit);
+		return executor.schedule(wrapFor(executor, task), delay, unit);
 	}
 
 	public static ScheduledFuture<?> scheduleAtFixedRate(ScheduledExecutorService executor, Runnable task,
 			long initialDelay, long period, TimeUnit unit) {
-		return executor.scheduleAtFixedRate(wrap(task), initialDelay, period, unit);
+		return executor.scheduleAtFixedRate(wrapFor(executor, task), initialDelay, period, unit);
 	}
 
 	public static ScheduledFuture<?> scheduleWithFixedDelay(ScheduledExecutorService executor, Runnable task,
 			long initialDelay, long delay, TimeUnit unit) {
-		return executor.scheduleWithFixedDelay(wrap(task), initialDelay, delay, unit);
+		return executor.scheduleWithFixedDelay(wrapFor(executor, task), initialDelay, delay, unit);
 	}
 
 	public static final class Registration implements AutoCloseable {
