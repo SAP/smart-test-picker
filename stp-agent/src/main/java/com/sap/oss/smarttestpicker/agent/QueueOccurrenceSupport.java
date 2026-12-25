@@ -35,6 +35,13 @@ final class QueueOccurrenceSupport {
 	private QueueOccurrenceSupport() {
 	}
 
+	private static volatile boolean installed;
+
+	/** Before any snapshot. Links the bridge only when the mechanism was installed. */
+	static void reportFailures(RuntimeContextService context) {
+		if (installed) QueueOccurrenceBridgeLink.reportFailures(context);
+	}
+
 	static boolean enabled() {
 		return Boolean.getBoolean(PROPERTY);
 	}
@@ -79,6 +86,7 @@ final class QueueOccurrenceSupport {
 		boolean complete = missing.isEmpty() || simulatedGap;
 		QueueOccurrenceBridgeLink.install(context);
 		QueueOccurrenceBridgeLink.activate(complete);
+		installed = true;
 		if (complete) {
 			Predicate<Object> direct = Boolean.getBoolean(PROPERTY + ".testForceNoWrap") ? receiver -> true
 					: QueueOccurrenceSupport::stockReceiver;

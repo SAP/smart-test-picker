@@ -16,10 +16,24 @@ final class QueueOccurrenceBridgeLink {
 	}
 
 	static void install(RuntimeContextService context) {
+		String failure = System.getProperty(QueueOccurrenceSupport.PROPERTY + ".testFailActivation");
+		int injected = "first".equals(failure) ? 1 : "both".equals(failure) ? 2 : 0;
+		java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
 		QueueOccurrenceBridge.install(context::captureQueueOwner, (owner, task) -> {
+			if (injected > 0 && calls.incrementAndGet() <= injected) {
+				throw new IllegalStateException("test-injected activation failure");
+			}
 			if (owner == QueueOccurrenceBridge.UNKNOWN) return context.attachQueueUnknown(task);
 			return context.attachQueueOwner(owner == QueueOccurrenceBridge.NONE ? null : owner, task);
 		});
+	}
+
+	/** A failed activation ran a task without a proven owner: a setup ERROR makes the fragment incomplete. */
+	static void reportFailures(RuntimeContextService context) {
+		long failures = QueueOccurrenceBridge.activationFailures();
+		if (failures > 0) context.recordUnsupportedSetup(
+				com.sap.oss.smarttestpicker.runtime.SetupDiagnostic.Kind.ASYNC_SETUP_UNSUPPORTED, null,
+				"queue occurrence activation failed: " + failures);
 	}
 
 	static void activate(boolean active) {

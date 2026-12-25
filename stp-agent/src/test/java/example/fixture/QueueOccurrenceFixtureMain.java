@@ -92,6 +92,8 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-scheduled" -> releases(scheduled());
 			case "consumer-releases" -> consumerReleases();
 			case "no-application-calls" -> noApplicationCalls();
+			case "activation-failure-plain-first", "activation-failure-plain-both" -> activationFailure(false);
+			case "activation-failure-runnable-first", "activation-failure-runnable-both" -> activationFailure(true);
 			case "unsupported-priority" -> unsupportedPriority();
 			case "unknown-occurrence" -> unknownOccurrence();
 			case "stress" -> stress(out);
@@ -893,6 +895,25 @@ public final class QueueOccurrenceFixtureMain {
 			fact("removedTasksCollected", collected);
 			if (hold != null) hold.release.countDown();
 			finish(pool);
+		}
+	}
+
+	/**
+	 * The worker is created under A by an application ThreadFactory, B's task runs on it. The test injects
+	 * a failing activation; the old thread context must never silently own B's work.
+	 */
+	static void activationFailure(boolean runnableFactory) throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(1);
+		Runnable r = shared(runs, done);
+		ThreadFactory factory = runnableFactory ? task -> new Thread(() -> task.run(), "worker") : named();
+		ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), factory);
+		try (Owner a = a(); Owner b = b()) {
+			a.run(() -> check(pool.prestartCoreThread(), "worker created under A"));
+			b.run(() -> pool.execute(r));
+			await(done);
+			finish(pool);
+			fact("runs", runs.get());
 		}
 	}
 

@@ -92,6 +92,13 @@ class QueueOccurrenceContextTest {
 		CASES.put("release-scheduled", exact(owners("A", "directA"), Map.of()));
 		CASES.put("consumer-releases", exact(owners("A", "directA"), Map.of()));
 		CASES.put("no-application-calls", exact(BOTH_WORKER, ONE_EACH));
+		for (String factory : List.of("plain", "runnable")) {
+			CASES.put("activation-failure-" + factory + "-first", new Expect(owners("A", "directA", "B", "directB"), Map.of(),
+					false, false, List.of("-Dstp.executor.queueOccurrence.testFailActivation=first")));
+			// Both attempts fail: the task runs with the thread's old context (A), so the fragment must be rejected.
+			CASES.put("activation-failure-" + factory + "-both", new Expect(owners("A", "directA,worker", "B", "directB"), Map.of(),
+					false, false, List.of("-Dstp.executor.queueOccurrence.testFailActivation=both")));
+		}
 		CASES.put("unsupported-priority", new Expect(owners("A", "directA,worker"), Map.of("A", 1), true, true, List.of()));
 		CASES.put("unknown-occurrence", new Expect(owners("A", "directA"), Map.of(), false, false,
 				List.of("-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",
@@ -181,7 +188,8 @@ class QueueOccurrenceContextTest {
 			assertTrue(published.completeness().isComplete());
 		} else {
 			assertFalse(fragment.collectionCompleted(), diagnostics);
-			assertTrue(diagnostics.contains("queue occurrence unknown"), diagnostics);
+			String reason = scenario.endsWith("-both") ? "queue occurrence activation failed" : "queue occurrence unknown";
+			assertTrue(diagnostics.contains(reason), diagnostics);
 			assertNotEquals(0, joined);
 			assertFalse(Files.exists(map), "no map for unknown ownership");
 		}

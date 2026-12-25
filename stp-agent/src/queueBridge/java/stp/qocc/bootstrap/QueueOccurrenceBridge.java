@@ -266,8 +266,14 @@ public final class QueueOccurrenceBridge {
 		INSIDE.set(Boolean.TRUE);
 		try {
 			restore = handler.apply(owner == null ? UNKNOWN : owner, task);
-		} catch (Throwable ignored) {
-			// Activation failure leaves the worker as it was; the task still runs.
+		} catch (Throwable failure) {
+			// Never keep the thread's previous owner silently: count it, then try UNKNOWN.
+			ACTIVATION_FAILURES.increment();
+			try {
+				restore = handler.apply(UNKNOWN, task);
+			} catch (Throwable again) {
+				ACTIVATION_FAILURES.increment();
+			}
 		} finally {
 			INSIDE.remove();
 		}
@@ -282,6 +288,13 @@ public final class QueueOccurrenceBridge {
 				}
 			}
 		}
+	}
+
+	private static final java.util.concurrent.atomic.LongAdder ACTIVATION_FAILURES = new java.util.concurrent.atomic.LongAdder();
+
+	/** Failed owner activations. Any non-zero value must make the fragment incomplete. */
+	public static long activationFailures() {
+		return ACTIVATION_FAILURES.sum();
 	}
 
 	private static Class<?> delayedWorkQueue() {

@@ -82,6 +82,11 @@ final class AgentRuntime {
 	}
 
 	void writeOutput() {
+		try {
+			QueueOccurrenceSupport.reportFailures(runtimeContext);
+		} catch (Throwable failure) {
+			errors.add(CollectorError.fatal("queue-occurrence-report-failure:" + failure.getClass().getName()));
+		}
 		Map<Long, Long> hitSnapshot = catalog.hitSnapshot();
 		String runtimeJson;
 		try {
