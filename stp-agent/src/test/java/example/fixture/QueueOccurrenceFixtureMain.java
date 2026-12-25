@@ -90,6 +90,7 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-abq" -> releases(pool(new ArrayBlockingQueue<>(8)));
 			case "release-lbq" -> releases(pool(new LinkedBlockingQueue<>()));
 			case "release-scheduled" -> releases(scheduled());
+			case "consumer-releases" -> consumerReleases();
 			case "unsupported-priority" -> unsupportedPriority();
 			case "unknown-occurrence" -> unknownOccurrence();
 			case "stress" -> stress(out);
@@ -880,6 +881,60 @@ public final class QueueOccurrenceFixtureMain {
 			fact("removedTasksCollected", collected);
 			if (hold != null) hold.release.countDown();
 			finish(pool);
+		}
+	}
+
+	/** An application consumer thread, not a pool worker, takes and drops tasks and stays alive. */
+	static void consumerReleases() throws Exception {
+		List<WeakReference<Object>> references = Collections.synchronizedList(new ArrayList<>());
+		LinkedBlockingQueue<Runnable> linked = new LinkedBlockingQueue<>();
+		ArrayBlockingQueue<Runnable> array = new ArrayBlockingQueue<>(2);
+		SynchronousQueue<Runnable> handoff = new SynchronousQueue<>();
+		CountDownLatch consumed = new CountDownLatch(1);
+		CountDownLatch finish = new CountDownLatch(1);
+		AtomicInteger taken = new AtomicInteger();
+		Thread consumer = new Thread(() -> {
+			try {
+				if (linked.take() != null) taken.incrementAndGet();
+				if (array.take() != null) taken.incrementAndGet();
+				if (handoff.take() != null) taken.incrementAndGet();
+			} catch (InterruptedException interrupted) {
+				throw new AssertionError(interrupted);
+			}
+			consumed.countDown();
+			await(finish);
+		}, "application-consumer");
+		try (Owner a = a()) {
+			a.run(() -> {
+				Removable first = new Removable();
+				Removable second = new Removable();
+				references.add(new WeakReference<>(first));
+				references.add(new WeakReference<>(second));
+				linked.add(first);
+				array.add(second);
+			});
+			consumer.start();
+			a.run(() -> {
+				Removable third = new Removable();
+				references.add(new WeakReference<>(third));
+				try {
+					handoff.put(third);
+				} catch (InterruptedException interrupted) {
+					throw new AssertionError(interrupted);
+				}
+			});
+			await(consumed);
+			fact("taken", taken.get());
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+			boolean collected = false;
+			while (!collected && System.nanoTime() < deadline) {
+				System.gc();
+				collected = references.stream().allMatch(reference -> reference.get() == null);
+				if (!collected) Thread.sleep(20);
+			}
+			fact("consumedTasksCollectedWhileConsumerAlive", collected);
+			finish.countDown();
+			consumer.join(15000);
 		}
 	}
 
