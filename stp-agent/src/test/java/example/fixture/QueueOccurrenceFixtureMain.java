@@ -379,12 +379,15 @@ public final class QueueOccurrenceFixtureMain {
 	static void laterFirst() throws Exception {
 		AtomicInteger runs = new AtomicInteger();
 		CountDownLatch first = new CountDownLatch(1);
+		CountDownLatch gate = new CountDownLatch(1);
 		CountDownLatch done = new CountDownLatch(2);
 		Runnable r = () -> {
 			if (wrapped()) WRAPPED.set(true);
-			runs.incrementAndGet();
+			int run = runs.incrementAndGet();
 			QueueOccurrenceWork.worker();
 			first.countDown();
+			// The second worker must not take A's entry before the queue is inspected.
+			if (run == 1) await(gate);
 			done.countDown();
 		};
 		ArrayBlockingQueue<Runnable> queue = new ArrayBlockingQueue<>(1);
@@ -396,6 +399,7 @@ public final class QueueOccurrenceFixtureMain {
 			b.run(() -> pool.execute(r));
 			await(first);
 			fact("laterRanFirstWhileEarlierQueued", queue.peek() == r && runs.get() == 1);
+			gate.countDown();
 			hold.release.countDown();
 			await(done);
 			fact("largestPoolSize", pool.getLargestPoolSize());
