@@ -26,7 +26,17 @@ public final class StpAgent {
 		AgentRuntime runtime = AgentRuntime.install(configuration, metrics);
 		try {
 			if (configuration.instrumentationEnabled()) {
-				instrumentation.addTransformer(new ExecutorCallSiteTransformer(runtime::error), false);
+				boolean queueOccurrence = QueueOccurrenceSupport.enabled();
+				QueueOccurrenceSupport.warnTestProperties(queueOccurrence);
+				if (queueOccurrence) {
+					try {
+						QueueOccurrenceSupport.install(instrumentation, runtime.runtimeContext());
+					} catch (Throwable failure) {
+						// The existing call-site wrapping remains complete without the experiment.
+						System.err.println("[stp-queue-occurrence] hooks=inactive installation failed: " + failure);
+					}
+				}
+				instrumentation.addTransformer(new ExecutorCallSiteTransformer(runtime::error, queueOccurrence), false);
 				instrumentation.addTransformer(new MethodEntryClassFileTransformer(configuration, metrics,
 						runtime.catalog(), runtime::error), false);
 				instrumentation.addTransformer(new ForkJoinExecutionTransformer(runtime::error), false);

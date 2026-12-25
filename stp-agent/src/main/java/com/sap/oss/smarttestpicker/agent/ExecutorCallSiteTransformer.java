@@ -40,9 +40,16 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 	private static final String SCHEDULED_FUTURE = "Ljava/util/concurrent/ScheduledFuture;";
 	private static final String TIME_UNIT = "Ljava/util/concurrent/TimeUnit;";
 	private final Consumer<CollectorError> errorSink;
+	/** Queue occurrence experiment: decide wrapping at runtime from the actual receiver. */
+	private final boolean receiverAware;
 
 	ExecutorCallSiteTransformer(Consumer<CollectorError> errorSink) {
+		this(errorSink, false);
+	}
+
+	ExecutorCallSiteTransformer(Consumer<CollectorError> errorSink, boolean receiverAware) {
 		this.errorSink = errorSink;
+		this.receiverAware = receiverAware;
 	}
 
 	@Override
@@ -79,7 +86,7 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 					MethodInsnNode scheduled = scheduledBridge(call, hierarchy, site);
 					if (scheduled != null) {
 						if (call.getOpcode() == Opcodes.INVOKESPECIAL) {
-							method.instructions.insertBefore(call, scheduledSpecialWrapping(method, call));
+							method.instructions.insertBefore(call, scheduledSpecialWrapping(method, call, receiverAware));
 							changed = true;
 							continue;
 						}
@@ -105,7 +112,7 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 						continue;
 					}
 					if (resolution != Resolution.YES) continue;
-					InsnList wrapping = wrapping(call);
+					InsnList wrapping = receiverAware ? receiverWrapping(method, call) : wrapping(call);
 					if (wrapping != null) {
 						method.instructions.insertBefore(call, wrapping);
 						changed = true;
@@ -157,7 +164,7 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 		return new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, call.name, bridgeDescriptor, false);
 	}
 
-	private static InsnList scheduledSpecialWrapping(MethodNode method, MethodInsnNode call) {
+	private static InsnList scheduledSpecialWrapping(MethodNode method, MethodInsnNode call, boolean receiverAware) {
 		// A virtual bridge would re-enter an override on the same receiver. Keep special dispatch
 		// intact and wrap only the task, spilling the trailing arguments in reverse stack order.
 		boolean periodic = !call.name.equals("schedule");
@@ -170,7 +177,8 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 		wrapping.add(new VarInsnNode(Opcodes.ASTORE, unitSlot));
 		if (periodic) wrapping.add(new VarInsnNode(Opcodes.LSTORE, intervalSlot));
 		wrapping.add(new VarInsnNode(Opcodes.LSTORE, delaySlot));
-		wrapping.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "wrap", "(" + task + ")" + task, false));
+		if (receiverAware) wrapping.add(receiverAwareTask(task));
+		else wrapping.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "wrap", "(" + task + ")" + task, false));
 		wrapping.add(new VarInsnNode(Opcodes.LLOAD, delaySlot));
 		if (periodic) wrapping.add(new VarInsnNode(Opcodes.LLOAD, intervalSlot));
 		wrapping.add(new VarInsnNode(Opcodes.ALOAD, unitSlot));
@@ -220,6 +228,36 @@ final class ExecutorCallSiteTransformer implements ClassFileTransformer {
 			return result;
 		}
 		return null;
+	}
+
+	/**
+	 * Stack [receiver, task (, value)] becomes [receiver, task' (, value)] where task' is the original
+	 * task for receivers covered by queue occurrence context and the existing wrapper otherwise.
+	 */
+	private static InsnList receiverWrapping(MethodNode method, MethodInsnNode call) {
+		boolean runnable = (call.name.equals("execute") || call.name.equals("submit")) && call.desc.startsWith("(" + RUNNABLE);
+		boolean callable = call.name.equals("submit") && call.desc.startsWith("(" + CALLABLE);
+		if (!runnable && !callable) return null;
+		InsnList result = new InsnList();
+		boolean value = twoArgumentRunnable(call.desc);
+		int slot = method.maxLocals;
+		if (value) {
+			method.maxLocals += 1;
+			result.add(new VarInsnNode(Opcodes.ASTORE, slot));
+		}
+		result.add(receiverAwareTask(runnable ? RUNNABLE : CALLABLE));
+		if (value) result.add(new VarInsnNode(Opcodes.ALOAD, slot));
+		return result;
+	}
+
+	private static InsnList receiverAwareTask(String task) {
+		InsnList result = new InsnList();
+		result.add(new InsnNode(Opcodes.DUP2));
+		result.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK, "wrapFor",
+				"(Ljava/lang/Object;" + task + ")" + task, false));
+		result.add(new InsnNode(Opcodes.SWAP));
+		result.add(new InsnNode(Opcodes.POP));
+		return result;
 	}
 
 	private static boolean twoArgumentRunnable(String descriptor) {

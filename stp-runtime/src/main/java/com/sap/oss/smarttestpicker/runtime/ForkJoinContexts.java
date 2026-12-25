@@ -93,10 +93,18 @@ final class ForkJoinContexts {
 
 	static final class Execution {
 		final RuntimeContextService.ForkJoinOwner owner;
+		/** Non-null for a queue occurrence that could not be identified; its first hit is a setup error. */
+		final String unknownOccurrence;
 		volatile boolean ambiguous;
+		volatile boolean reported;
 		Thread thread;
 		int depth;
-		Execution(RuntimeContextService.ForkJoinOwner owner) { this.owner = owner; }
+		Execution(RuntimeContextService.ForkJoinOwner owner) { this(owner, null); }
+		Execution(RuntimeContextService.ForkJoinOwner owner, String unknownOccurrence) {
+			this.owner = owner;
+			this.unknownOccurrence = unknownOccurrence;
+			this.ambiguous = unknownOccurrence != null;
+		}
 	}
 
 	private static final class Key extends WeakReference<ForkJoinTask<?>> {

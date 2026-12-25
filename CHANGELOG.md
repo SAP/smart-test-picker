@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental, opt-in ASM queue occurrence context for issue #61 (`-Dstp.executor.queueOccurrence=true`,
+  off by default). Stock `ThreadPoolExecutor` pools with array, linked, synchronous or scheduled queues,
+  and the `Executors` delegates around them, receive the original task; the submitting owner travels with
+  the queued submission. Other receivers keep call-site wrapping. The agent manifest now declares
+  `Can-Retransform-Classes: true` for all users, also when the option is off.
+
 ### Fixed
 
 - Gradle multi-project mapping supports project parallelism for ASM and JaCoCo without resolving
