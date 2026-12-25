@@ -119,10 +119,21 @@ public final class QueueOccurrenceFixtureMain {
 		}
 	}
 
-	/** True only inside an STP call-site wrapper; queue activation runs the original task directly. */
+	/**
+	 * True only when an STP wrapper sits directly around the task, before the first JDK execution frame.
+	 * A wrapper further down (around a whole worker thread created by an owner) does not replace the
+	 * task reference and is not task wrapping.
+	 */
 	static boolean wrapped() {
-		return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame ->
-				frame.getClassName().equals("com.sap.oss.smarttestpicker.runtime.RuntimeContextService")));
+		return StackWalker.getInstance().walk(frames -> {
+			for (var iterator = frames.iterator(); iterator.hasNext();) {
+				String type = iterator.next().getClassName();
+				if (type.equals("com.sap.oss.smarttestpicker.runtime.RuntimeContextService")) return true;
+				if (type.startsWith("java.util.concurrent.") || type.startsWith("stp.qocc.bootstrap.")
+						|| type.equals("java.lang.Thread")) return false;
+			}
+			return false;
+		});
 	}
 
 	/** The shared, capturing task. The same instance is submitted by several owners. */
