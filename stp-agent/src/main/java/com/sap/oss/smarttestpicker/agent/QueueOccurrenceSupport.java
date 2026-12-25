@@ -30,6 +30,7 @@ final class QueueOccurrenceSupport {
 	private static final String BRIDGE = "stp.qocc.bootstrap.QueueOccurrenceBridge";
 	private static final String DELEGATE = "java.util.concurrent.Executors$DelegatedExecutorService";
 	private static Field delegate;
+	private static Field workQueue;
 
 	private QueueOccurrenceSupport() {
 	}
@@ -52,6 +53,8 @@ final class QueueOccurrenceSupport {
 				Map.of("java.util.concurrent", Set.of(QueueOccurrenceSupport.class.getModule())), Set.of(), Map.of());
 		delegate = Class.forName(DELEGATE, false, null).getDeclaredField("e");
 		delegate.setAccessible(true);
+		workQueue = ThreadPoolExecutor.class.getDeclaredField("workQueue");
+		workQueue.setAccessible(true);
 
 		boolean preload = Boolean.getBoolean(PROPERTY + ".preload");
 		List<Class<?>> targets = new ArrayList<>();
@@ -92,14 +95,18 @@ final class QueueOccurrenceSupport {
 		return Class.forName(internalName.replace('/', '.'), initialize, null);
 	}
 
-	/** Unwraps Executors delegates; true for a ThreadPoolExecutor whose queue family is fully hooked. */
+	/**
+	 * Unwraps Executors delegates; true for a ThreadPoolExecutor whose queue family is fully hooked.
+	 * Reads private fields only: no overridable application method runs on a submission.
+	 */
 	static boolean stockReceiver(Object receiver) {
 		try {
 			Object current = receiver;
 			for (int depth = 0; depth < 8 && delegate != null && delegate.getDeclaringClass().isInstance(current); depth++) {
 				current = delegate.get(current);
 			}
-			return current instanceof ThreadPoolExecutor pool && QueueOccurrenceBridgeLink.supportedQueue(pool.getQueue());
+			return current instanceof ThreadPoolExecutor pool
+					&& QueueOccurrenceBridgeLink.supportedQueue((java.util.concurrent.BlockingQueue<?>) workQueue.get(pool));
 		} catch (Throwable failure) {
 			return false;
 		}

@@ -91,6 +91,7 @@ class QueueOccurrenceContextTest {
 		CASES.put("release-lbq", exact(owners("A", "directA"), Map.of()));
 		CASES.put("release-scheduled", exact(owners("A", "directA"), Map.of()));
 		CASES.put("consumer-releases", exact(owners("A", "directA"), Map.of()));
+		CASES.put("no-application-calls", exact(BOTH_WORKER, ONE_EACH));
 		CASES.put("unsupported-priority", new Expect(owners("A", "directA,worker"), Map.of("A", 1), true, true, List.of()));
 		CASES.put("unknown-occurrence", new Expect(owners("A", "directA"), Map.of(), false, false,
 				List.of("-Dstp.executor.queueOccurrence.testSkipHook=LinkedBlockingQueue",

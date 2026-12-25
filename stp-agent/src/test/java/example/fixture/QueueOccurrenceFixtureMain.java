@@ -91,6 +91,7 @@ public final class QueueOccurrenceFixtureMain {
 			case "release-lbq" -> releases(pool(new LinkedBlockingQueue<>()));
 			case "release-scheduled" -> releases(scheduled());
 			case "consumer-releases" -> consumerReleases();
+			case "no-application-calls" -> noApplicationCalls();
 			case "unsupported-priority" -> unsupportedPriority();
 			case "unknown-occurrence" -> unknownOccurrence();
 			case "stress" -> stress(out);
@@ -892,6 +893,36 @@ public final class QueueOccurrenceFixtureMain {
 			fact("removedTasksCollected", collected);
 			if (hold != null) hold.release.countDown();
 			finish(pool);
+		}
+	}
+
+	/** The agent must not call overridable pool methods such as getQueue() on a submission. */
+	static void noApplicationCalls() throws Exception {
+		AtomicInteger runs = new AtomicInteger();
+		CountDownLatch done = new CountDownLatch(2);
+		Runnable r = shared(runs, done);
+		List<String> calls = Collections.synchronizedList(new ArrayList<>());
+		ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), named()) {
+			@Override
+			public BlockingQueue<Runnable> getQueue() {
+				calls.add("getQueue");
+				return super.getQueue();
+			}
+
+			@Override
+			public void execute(Runnable command) {
+				calls.add("execute");
+				super.execute(command);
+			}
+		};
+		pool.prestartAllCoreThreads();
+		try (Owner a = a(); Owner b = b()) {
+			a.run(() -> pool.execute(r));
+			b.run(() -> pool.submit(r));
+			await(done);
+			fact("applicationCalls", new ArrayList<>(calls));
+			finish(pool);
+			fact("runs", runs.get());
 		}
 	}
 
